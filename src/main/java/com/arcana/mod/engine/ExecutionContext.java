@@ -3,27 +3,33 @@ package com.arcana.mod.engine;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import com.arcana.mod.card.Card;
 import com.arcana.mod.card.ModCard;
-
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.Level;
+import com.arcana.mod.interaction.SpellWorld;
 
 // Holds all runtime state for one spell evaluation: the cards being read, the focus (instruction
-// pointer) and reading direction, mana, the modifier stack and the game-side context (level, caster).
+// pointer) and reading direction, mana, the modifier stack and the world the spell acts on.
 //
 // Focus, direction and mana are meant to be persisted on the wand between casts (see
 // WandState); the modifier stack and pending cost only live for one cast.
 //
 // The focus may temporarily sit outside [0, slotCount): that means the reading head ran
 // off one end of the wand, which the engine treats as the end of the loop.
+//
+// The public methods are what cards may use. The lifecycle methods are package-private so that
+// only SpellEngine can start, end or fail a cast.
 public class ExecutionContext {
+
+    //> STATE
+    // Values given by the wand (slots, world, mana and position) and per-cast values that
+    // beginCast() resets.
+
     public static final int DEFAULT_EFFECT_CREDITS = 1;
 
     private final List<Card> slots; // null entries are empty slots
-    private final Level level;
-    private final LivingEntity caster;
+    private final SpellWorld world;
     private final float maxMana;
 
     private int focus;
@@ -36,18 +42,19 @@ public class ExecutionContext {
     private boolean focusOverridden = false;
     private final List<String> trace = new ArrayList<>();
 
-    public ExecutionContext(List<Card> slots, Level level, LivingEntity caster,
+    public ExecutionContext(List<Card> slots, SpellWorld world,
                             float maxMana, float mana, int focus, boolean reversed) {
         this.slots = new ArrayList<>(slots);
-        this.level = level;
-        this.caster = caster;
+        this.world = Objects.requireNonNull(world);
         this.maxMana = maxMana;
         this.mana = mana;
         this.focus = focus;
         this.reversed = reversed;
     }
 
-    // ---------- Cast lifecycle (called by the engine) ----------
+
+    //> CAST LIFECYCLE
+    // Package-private: only the engine starts, advances, ends or fails a cast.
 
     // Resets the per-cast state. A stale focus (e.g. the loadout shrank) restarts the loop.
     void beginCast() {
@@ -88,12 +95,15 @@ public class ExecutionContext {
         return overridden;
     }
 
-    // ---------- Focus / reading ----------
+
+    //> READING
+    // Where the reading head is and what lies around it.
 
     public int getFocus() { return focus; }
 
     public boolean isReversed() { return reversed; }
 
+    // Step added to the focus on each advance: +1 forwards, -1 backwards.
     public int direction() { return reversed ? -1 : 1; }
 
     public int getSlotCount() { return slots.size(); }
@@ -104,6 +114,7 @@ public class ExecutionContext {
         return focus >= 0 && focus < slots.size();
     }
 
+    // The card under the focus, or null for an empty slot or a focus off the wand.
     public Card getCurrentCard() {
         return isFocusInBounds() ? slots.get(focus) : null;
     }
@@ -131,6 +142,11 @@ public class ExecutionContext {
         return -1;
     }
 
+
+    //> LOGIC INSTRUCTIONS
+    // The operations logic cards use to move the focus. A card that moves the focus this way
+    // stops the engine from also advancing it that step.
+
     // Places the focus on the given slot; it will be the next one read. The index may be out of
     // bounds, which makes the engine end the loop.
     public void jumpTo(int index) {
@@ -153,13 +169,16 @@ public class ExecutionContext {
         jumpTo(0);
     }
 
-    // Inverts the reading direction.
+    // Inverts the reading direction and returns the new one (true means backwards). The focus is
+    // not overridden, so the engine then advances one slot in the new direction.
     public boolean reverseExecution() {
         reversed = !reversed;
         return reversed;
     }
 
-    // ---------- Modifier stack ----------
+
+    //> MODIFIER STACK
+    // Modifiers read since the last effect, waiting for the next one.
 
     public void pushModifier(ModCard card) {
         modStack.add(card);
@@ -176,7 +195,10 @@ public class ExecutionContext {
         return Collections.unmodifiableList(modStack);
     }
 
-    // ---------- Mana ----------
+
+    //> MANA
+    // The wand's mana and the cost of the spell block being read. Only the engine adds to the
+    // pending cost; effects pay it.
 
     public float getMana() { return mana; }
 
@@ -206,7 +228,9 @@ public class ExecutionContext {
         mana = Math.min(maxMana, mana + amount);
     }
 
-    // ---------- Effect credits ----------
+
+    //> EFFECT CREDITS
+    // How many effects may fire in one cast. The cast ends when they run out.
 
     // Number of effect cards that may still fire in this cast before it ends.
     public int getEffectCredits() { return effectCredits; }
@@ -220,7 +244,9 @@ public class ExecutionContext {
         effectCredits--;
     }
 
-    // ---------- Debug trace ----------
+
+    //> DEBUG TRACE
+    // Human-readable log of the cast, shown by /arcana trace and the game tests.
 
     public void trace(String line) {
         trace.add(line);
@@ -230,9 +256,9 @@ public class ExecutionContext {
         return Collections.unmodifiableList(trace);
     }
 
-    // ---------- Game context ----------
 
-    public Level level() { return level; }
+    //> WORLD
+    // The only way cards reach the world, for effects and conditions (see the interaction package).
 
-    public LivingEntity caster() { return caster; }
+    public SpellWorld world() { return world; }
 }

@@ -33,5 +33,9 @@ run/
 repo/
 !**/src/**/repo/
 
-# Local Claude Code notes
+# Local Claude Code notes and project docs (kept out of the public repo for now)
 CLAUDE.md
+claude/
+claudeoutputs/
+DEBUG_COMMANDS.md
+ASSETS.md

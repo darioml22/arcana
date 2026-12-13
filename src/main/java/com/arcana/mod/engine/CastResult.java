@@ -1,7 +1,12 @@
 package com.arcana.mod.engine;
 
-// Outcome of a single wand use (one right click).
+// Outcome of a single wand use (one right click), with flags that summarise it so the caller can
+// react without knowing the engine's rules.
 public enum CastResult {
+
+    //> RESULTS
+    // Constructor arguments: fired, triggers recharge, is failure.
+
     // An effect fired and there are still cards ahead: apply the cast delay.
     CAST(true, false, false),
     // An effect fired and it was the last card: the loop ends, apply the recharge time.
@@ -17,6 +22,11 @@ public enum CastResult {
     // The wand holds no cards.
     EMPTY(false, false, false);
 
+
+    //> FLAGS
+    // fired: an effect fired. triggersRecharge: the loop ended, so the recharge time applies.
+    // isFailure: the wand failed, so its mana was reset to 0 and its focus to slot 0.
+
     private final boolean fired;
     private final boolean recharge;
     private final boolean failure;
@@ -28,6 +38,8 @@ public enum CastResult {
     }
 
     public boolean fired() { return fired; }
+
     public boolean triggersRecharge() { return recharge; }
+
     public boolean isFailure() { return failure; }
 }

@@ -1,7 +1,8 @@
-package com.arcana.mod;
+package com.arcana.mod.registry;
 
 import java.util.List;
 
+import com.arcana.mod.Arcanamod;
 import com.arcana.mod.wand.WandState;
 import com.arcana.mod.wand.WandStats;
 import com.mojang.serialization.Codec;
@@ -12,7 +13,12 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+// Data components stored on wand stacks. Each one has a Codec to save it with the item and a
+// StreamCodec to sync it to the client (needed for the tooltip).
 public class ModDataComponents {
+
+    //> COMPONENTS
+    // The three parts of a wand: its cards, its base stats and its execution state.
 
     public static final DeferredRegister.DataComponents COMPONENTS =
         DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, Arcanamod.MODID);
@@ -23,11 +29,13 @@ public class ModDataComponents {
             .persistent(Codec.STRING.listOf())
             .networkSynchronized(ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())));
 
+    // Capacity, mana and cooldowns of the wand.
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<WandStats>> WAND_STATS =
         COMPONENTS.registerComponentType("wand_stats", builder -> builder
             .persistent(WandStats.CODEC)
             .networkSynchronized(WandStats.STREAM_CODEC));
 
+    // Focus, reading direction and mana, persisted between casts.
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<WandState>> WAND_STATE =
         COMPONENTS.registerComponentType("wand_state", builder -> builder
             .persistent(WandState.CODEC)

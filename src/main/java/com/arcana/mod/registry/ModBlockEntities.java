@@ -8,7 +8,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Supplier;
 
+// Registers the block entity types, each linked to the blocks that use it.
 public final class ModBlockEntities {
+
+    //> BLOCK ENTITIES
+    // Every block entity type of the mod.
+
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Arcanamod.MODID);
 

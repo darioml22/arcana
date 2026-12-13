@@ -1,4 +1,4 @@
-package com.arcana.mod.command;
+package com.arcana.mod.debug;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -6,10 +6,10 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-import com.arcana.mod.ModDataComponents;
 import com.arcana.mod.card.Card;
 import com.arcana.mod.item.WandItem;
 import com.arcana.mod.registry.ModCards;
+import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.wand.SpellTrace;
 import com.arcana.mod.wand.WandData;
 import com.arcana.mod.wand.WandState;
@@ -41,8 +41,12 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 // /arcana trace                toggle a step-by-step engine trace in chat on every cast
 public final class ArcanaCommands {
 
+    //> REGISTRATION
+    // Builds the /arcana command tree. Every subcommand requires operator permission.
+
     private ArcanaCommands() {}
 
+    // Listener for RegisterCommandsEvent, added in Arcanamod.
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("arcana")
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -64,8 +68,11 @@ public final class ArcanaCommands {
                                 .executes(ArcanaCommands::setStats)))))));
     }
 
-    // ---------- /arcana wand ----------
 
+    //> GIVE AND LIST
+    // Commands that give wands or list the available cards.
+
+    // Gives a wand with the typed cards, in order. If a name is unknown, nothing is given.
     private static int giveWand(CommandContext<CommandSourceStack> ctx, String input) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
 
@@ -121,8 +128,11 @@ public final class ArcanaCommands {
         return 1;
     }
 
-    // ---------- Held wand commands ----------
 
+    //> HELD WAND
+    // Commands that inspect or change the wand in the player's hand.
+
+    // Prints the stats, current mana, focus and slots of the held wand.
     private static int inspect(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ItemStack wand = heldWand(player);
@@ -146,6 +156,7 @@ public final class ArcanaCommands {
         return 1;
     }
 
+    // Restores the default state (full mana, focus on slot 1, reading forwards) and clears the cooldown.
     private static int reset(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ItemStack wand = heldWand(player);
@@ -157,6 +168,7 @@ public final class ArcanaCommands {
         return 1;
     }
 
+    // Replaces every stat except capacity and refills the mana.
     private static int setStats(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ItemStack wand = heldWand(player);
@@ -174,6 +186,10 @@ public final class ArcanaCommands {
         return 1;
     }
 
+
+    //> TRACE
+    // Per-player toggle of the engine trace in chat.
+
     private static int toggleTrace(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         boolean on = SpellTrace.toggle(player.getUUID());
@@ -181,8 +197,11 @@ public final class ArcanaCommands {
         return 1;
     }
 
-    // ---------- Helpers ----------
 
+    //> HELPERS
+    // Shared by the commands above.
+
+    // The wand in the main hand, else in the off hand, or null if neither holds one.
     private static ItemStack heldWand(ServerPlayer player) {
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
@@ -191,11 +210,13 @@ public final class ArcanaCommands {
         return null;
     }
 
+    // Reports that no wand is held. Returns 0, the result of a failed command.
     private static int noWand(CommandContext<CommandSourceStack> ctx) {
         ctx.getSource().sendFailure(Component.literal("You must hold a wand"));
         return 0;
     }
 
+    // Adds the stack to the inventory, or drops it at the player's feet if the inventory is full.
     private static void give(ServerPlayer player, ItemStack stack) {
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);

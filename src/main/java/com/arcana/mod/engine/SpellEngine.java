@@ -15,12 +15,24 @@ import com.arcana.mod.card.Card;
 //
 // Every card read adds its cost to the pending mana cost; if that ever exceeds the wand's mana
 // the wand fails. Reaching the end discards the modifiers and moves the focus back to slot 0.
+// The engine is stateless: everything it reads and changes lives in the ExecutionContext.
 public final class SpellEngine {
+
+    //> LIMITS
+    // Guard against loadouts that would never stop reading.
+
     // Max cards read in a single cast, to stop infinite loops (e.g. a lone Restart card).
     public static final int EXECUTION_LIMIT = 1000;
 
     private SpellEngine() {}
 
+
+    //> CAST
+    // The interpreter loop.
+
+    // Runs one use of the wand and returns how it ended. The context is left with the focus,
+    // direction and mana to persist on the wand. A card that returns false or throws ends in
+    // FAILURE_CARD, so a faulty card cannot crash the server.
     public static CastResult cast(ExecutionContext ctx) {
         if (!ctx.hasAnyCard()) {
             return CastResult.EMPTY;

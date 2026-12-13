@@ -3,7 +3,13 @@ package com.arcana.mod.card;
 import java.util.ArrayList;
 import java.util.List;
 
+// The stat changes one effect accepted from the modifier stack, and the formula that turns them
+// into final stat values.
 public class SpellModifier {
+
+    //> CHANGES
+    // Collected in the order the modifiers were read.
+
     private final List<StatChange> changes = new ArrayList<>();
 
     public void add(StatChange change) {
@@ -14,6 +20,13 @@ public class SpellModifier {
         return changes.isEmpty();
     }
 
+
+    //> RESOLUTION
+    // Final value of a stat from its base value.
+
+    // Resolves a stat as (base + flat) * (1 + sum of percentage increases) * product of multipliers.
+    // ADD and REMOVE form the flat part, MULTIPLY_ADDITIVE the increases and MULTIPLY the
+    // multipliers. SET replaces the base value. Changes to other stats are ignored.
     public float resolve(SpellStat stat, float base) {
         float effectiveBase = base;
         float flat = 0F;

@@ -14,12 +14,22 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 
+// Effect card: the only kind of card that acts on the world. When read, it takes every modifier in
+// the stack, keeps the stat changes it supports, pays the pending mana of the spell block and fires
+// its EffectAction. Each fired effect uses up one effect credit of the cast.
 public class EffectCard extends Card {
+
+    //> ACTION
+    // What the effect does in the world, given the stat changes it accepted.
 
     @FunctionalInterface
     public interface EffectAction {
         void fire(ExecutionContext ctx, SpellModifier mods);
     }
+
+
+    //> DEFINITION
+    // Fixed at registration: an extra tooltip line, the stats modifiers may change and the action.
 
     private final String effectDescription;
     private final Set<SpellStat> supportedStats;
@@ -34,8 +44,20 @@ public class EffectCard extends Card {
         this.action = action;
     }
 
+    public boolean supports(SpellStat stat) {
+        return supportedStats.contains(stat);
+    }
+
+    public String getEffectDescription() { return effectDescription; }
+
+
+    //> EXECUTION
+    // Closes the spell block: modifiers, mana and the effect itself.
+
     // Consumes every modifier in the stack, pays the accumulated mana of the spell block
-    // and fires the effect.
+    // and fires the effect. Changes to unsupported stats are discarded, but the mana of their
+    // cards is still paid. With no effect credits left it reports a failure; the engine stops
+    // before that can happen, so it is only a safeguard.
     @Override
     public boolean execute(ExecutionContext context) {
         if (context.getEffectCredits() <= 0) {
@@ -62,11 +84,9 @@ public class EffectCard extends Card {
         return true;
     }
 
-    public boolean supports(SpellStat stat) {
-        return supportedStats.contains(stat);
-    }
 
-    public String getEffectDescription() { return effectDescription; }
+    //> TOOLTIP
+    // Adds the effect description below the common card tooltip.
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context,

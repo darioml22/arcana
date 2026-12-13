@@ -14,7 +14,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 
+// The Arcana table block. Its block entity scans the surroundings on the server; using the table
+// will open its menu once that exists.
 public class TableBlock extends BaseEntityBlock {
+
+    //> CONSTRUCTION
+    // The codec BaseEntityBlock requires to serialise the block.
+
     public static final MapCodec<TableBlock> CODEC = simpleCodec(TableBlock::new);
 
     public TableBlock(Properties properties) {
@@ -26,10 +32,27 @@ public class TableBlock extends BaseEntityBlock {
         return CODEC;
     }
 
+
+    //> BLOCK ENTITY
+    // Creates the TableBlockEntity and ticks it on the server only.
+
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new TableBlockEntity(pos, state);
     }
+
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) {
+            return null;
+        }
+        return createTickerHelper(type, ModBlockEntities.ARCANA_TABLE.get(), TableBlockEntity::serverTick);
+    }
+
+
+    //> INTERACTION
+    // Right click with an empty hand.
 
     @Override
     protected InteractionResult useWithoutItem(
@@ -42,23 +65,18 @@ public class TableBlock extends BaseEntityBlock {
         if (!level.isClientSide()) {
             BlockEntity blockEntity = level.getBlockEntity(pos);
             if (blockEntity instanceof TableBlockEntity table) {
-                // Table menu
+                // TODO: open the table menu
             }
         }
         return InteractionResult.SUCCESS;
     }
 
+
+    //> RENDERING
+    // The table is drawn with its block model.
+
     @Override
     public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
-    }
-
-    @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
-            Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide()) {
-            return null;
-        }
-        return createTickerHelper(type, ModBlockEntities.ARCANA_TABLE.get(), TableBlockEntity::serverTick);
     }
 }

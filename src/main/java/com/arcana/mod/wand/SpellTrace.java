@@ -7,6 +7,10 @@ import java.util.concurrent.ConcurrentHashMap;
 // Debug toggle: players in this set get a step-by-step trace of the engine in chat each time
 // they use a wand. Toggled with /arcana trace; not persisted across restarts.
 public final class SpellTrace {
+
+    //> TRACING PLAYERS
+    // Thread-safe set of player ids with the trace enabled.
+
     private static final Set<UUID> TRACING = ConcurrentHashMap.newKeySet();
 
     private SpellTrace() {}

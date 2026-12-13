@@ -4,17 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import com.arcana.mod.ModDataComponents;
+import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.card.Card;
 import com.arcana.mod.engine.CastResult;
 import com.arcana.mod.engine.ExecutionContext;
 import com.arcana.mod.engine.SpellEngine;
+import com.arcana.mod.interaction.MinecraftSpellWorld;
 import com.arcana.mod.wand.SpellTrace;
 import com.arcana.mod.wand.WandData;
 import com.arcana.mod.wand.WandState;
 import com.arcana.mod.wand.WandStats;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,12 +31,26 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
+// The wand item. It keeps no state of its own: the loadout, stats and execution state live in the
+// stack's data components (see WandData). Casting only happens on the server.
 public class WandItem extends Item {
-    private static final int EMPTY_WAND_COOLDOWN = 10;
+
+    //> CONSTRUCTION
+    // Item properties are set at registration (see Arcanamod).
 
     public WandItem(Properties properties) {
         super(properties);
     }
+
+
+    //> CASTING
+    // One use of the wand: run the engine, save its state, apply a cooldown and report the result.
+
+    // Cooldown in ticks after using a wand with no cards.
+    private static final int EMPTY_WAND_COOLDOWN = 10;
+    // Volume and pitch of the extinguish sound played when the wand fails.
+    private static final float FAILURE_SOUND_VOLUME = 0.6F;
+    private static final float FAILURE_SOUND_PITCH = 1.4F;
 
     // One right click = one SpellEngine.cast(): cards are read from the persisted focus until a
     // spell block fires, the wand reaches its end, or it fails. The resulting focus/mana are saved back.
@@ -50,7 +66,7 @@ public class WandItem extends Item {
         long now = level.getGameTime();
 
         ExecutionContext ctx = new ExecutionContext(
-                WandData.getLoadout(stack), level, player,
+                WandData.getLoadout(stack), new MinecraftSpellWorld(level, player),
                 stats.maxMana(), state.manaAt(now, stats), state.focus(), state.reversed());
 
         CastResult result = SpellEngine.cast(ctx);
@@ -58,18 +74,23 @@ public class WandItem extends Item {
         stack.set(ModDataComponents.WAND_STATE.get(),
                 new WandState(ctx.getFocus(), ctx.isReversed(), ctx.getMana(), now));
 
-        int cooldown = switch (result) {
-            case CAST -> stats.castDelay();
-            case EMPTY -> EMPTY_WAND_COOLDOWN;
-            default -> Math.max(stats.castDelay(), stats.rechargeTime());
-        };
+        // The result's flags choose the cooldown: the recharge time when the loop ended (never shorter
+        // than the cast delay), the cast delay after a spell block, and a short one otherwise.
+        int cooldown;
+        if (result.triggersRecharge()) {
+            cooldown = Math.max(stats.castDelay(), stats.rechargeTime());
+        } else if (result.fired()) {
+            cooldown = stats.castDelay();
+        } else {
+            cooldown = EMPTY_WAND_COOLDOWN;
+        }
         if (cooldown > 0) {
             player.getCooldowns().addCooldown(stack, cooldown);
         }
 
         if (result.isFailure()) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.6F, 1.4F);
+                    SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, FAILURE_SOUND_VOLUME, FAILURE_SOUND_PITCH);
         }
 
         serverPlayer.sendSystemMessage(statusLine(result, ctx, stats), true);
@@ -83,6 +104,7 @@ public class WandItem extends Item {
         return InteractionResult.SUCCESS;
     }
 
+    // Action bar line shown after each use: what happened and the mana left.
     private static Component statusLine(CastResult result, ExecutionContext ctx, WandStats stats) {
         MutableComponent prefix = switch (result) {
             case EMPTY -> Component.literal("This wand has no cards").withStyle(ChatFormatting.GRAY);
@@ -97,11 +119,19 @@ public class WandItem extends Item {
                 + "/" + Card.formatMana(stats.maxMana())).withStyle(ChatFormatting.AQUA));
     }
 
+
+    //> ANIMATION
+    // Client-side hand animation.
+
     // Changing the wand state on every cast must not replay the "re-equip" animation.
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
         return slotChanged || !ItemStack.isSameItem(oldStack, newStack);
     }
+
+
+    //> TOOLTIP
+    // Stats, mana and slots of the wand. describeSlots() is also used by /arcana inspect.
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context,
@@ -151,7 +181,8 @@ public class WandItem extends Item {
         return lines;
     }
 
+    // Formats a duration in ticks as seconds, e.g. 30 -> "1.50s".
     private static String seconds(int ticks) {
-        return String.format("%.2fs", ticks / 20F);
+        return String.format("%.2fs", (float) ticks / SharedConstants.TICKS_PER_SECOND);
     }
 }

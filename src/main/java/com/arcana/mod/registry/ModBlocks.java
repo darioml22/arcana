@@ -6,7 +6,12 @@ import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+// Registers the mod's blocks. Their block items are registered in Arcanamod.
 public final class ModBlocks {
+
+    //> BLOCKS
+    // Every block of the mod.
+
     public static final DeferredRegister.Blocks BLOCKS =
             DeferredRegister.createBlocks(Arcanamod.MODID);
 

@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import com.arcana.mod.Arcanamod;
-import com.arcana.mod.ModDataComponents;
+import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.card.Card;
 import com.arcana.mod.registry.ModCards;
 
@@ -21,6 +21,10 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 
 // Helpers to read, build and describe wand item stacks.
 public final class WandData {
+
+    //> LOADOUT FORMAT
+    // How card ids are stored on the wand and typed in commands.
+
     // Stored in the loadout for an empty slot.
     public static final String EMPTY_SLOT = "";
     // What players type in commands for an empty slot.
@@ -29,7 +33,9 @@ public final class WandData {
 
     private WandData() {}
 
-    // ---------- Reading ----------
+
+    //> READING
+    // Loadout, stats and state of a wand stack, with defaults for missing components.
 
     public static List<String> getCardIds(ItemStack wand) {
         return wand.getOrDefault(ModDataComponents.SPELLS.get(), List.of());
@@ -44,6 +50,7 @@ public final class WandData {
         return cards;
     }
 
+    // The card with this item id, or null for an empty slot or an id that is not a card.
     public static @Nullable Card cardFromId(String id) {
         if (id == null || id.isBlank()) return null;
         Identifier key = Identifier.tryParse(id);
@@ -59,8 +66,11 @@ public final class WandData {
         return wand.getOrDefault(ModDataComponents.WAND_STATE.get(), WandState.DEFAULT);
     }
 
-    // ---------- Building ----------
 
+    //> BUILDING
+    // Creates wand stacks.
+
+    // A new wand with the given loadout and stats, full mana and an optional custom name.
     public static ItemStack createWand(List<String> cardIds, WandStats stats, @Nullable String name) {
         ItemStack wand = new ItemStack(Arcanamod.WAND.get());
         wand.set(ModDataComponents.SPELLS.get(), List.copyOf(cardIds));
@@ -71,6 +81,10 @@ public final class WandData {
         }
         return wand;
     }
+
+
+    //> CARD IDS AND NAMES
+    // Conversions between cards, their stored ids and the short names used in commands.
 
     // Resolves what a player typed into a stored card id. Accepts empty, a short name
     // (fire), an item path (fire_card) or a full id (arcanamod:fire_card).
@@ -97,16 +111,20 @@ public final class WandData {
         return tokens;
     }
 
+    // Full item id of a card, as stored in the loadout (e.g. "arcanamod:fire_card").
     public static String idOf(Item card) {
         return BuiltInRegistries.ITEM.getKey(card).toString();
     }
 
+    // Name used in commands: the item path without the "_card" suffix (fire_card -> fire).
     public static String shortName(Card card) {
         String path = BuiltInRegistries.ITEM.getKey(card).getPath();
         return path.endsWith(CARD_SUFFIX) ? path.substring(0, path.length() - CARD_SUFFIX.length()) : path;
     }
 
-    // ---------- Debug presets (creative tab) ----------
+
+    //> DEBUG PRESETS
+    // Wands that reproduce the spell examples, shown in the creative tab and given by /arcana presets.
 
     public static List<ItemStack> presets() {
         String fire = idOf(ModCards.FIRE.get());
@@ -120,12 +138,12 @@ public final class WandData {
         String onFire = idOf(ModCards.CAST_IF_ON_FIRE.get());
 
         return List.of(
-                // "Basic example" from the Spell Using Examples document
+                // Basic example: Fire and Heavy are stacked and applied to Projectile
                 createWand(List.of(fire, heavy, projectile), WandStats.DEFAULT, "Debug Wand: Basic"),
-                // "Empty slot example"
+                // Empty slot example: the empty slot is ignored
                 createWand(List.of(fire, EMPTY_SLOT, projectile), WandStats.DEFAULT, "Debug Wand: Empty Slot"),
-                // "Advanced example 1", with Heavy instead of Accelerating shot. Max mana is tuned so
-                // Cast if high cost is false on the first pass (15 < 30) and true after Restart (35 >= 30).
+                // Logic example: max mana is tuned so Cast if high cost is false on the first pass
+                // (15 < 30) and true after Restart (35 >= 30).
                 createWand(List.of(heavy, highCost, skip, restart, fire, projectile),
                         new WandStats(8, 60F, 20F, 10, 30), "Debug Wand: Logic"),
                 // Skip / Backwards: casts Projectile, then Projectile again reading backwards, then Explosion

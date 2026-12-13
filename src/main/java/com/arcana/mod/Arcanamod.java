@@ -1,11 +1,12 @@
 package com.arcana.mod;
 
-import com.arcana.mod.command.ArcanaCommands;
+import com.arcana.mod.debug.ArcanaCommands;
 import com.arcana.mod.debug.SpellEngineGameTests;
 import com.arcana.mod.item.WandItem;
 import com.arcana.mod.registry.ModBlocks;
 import com.arcana.mod.registry.ModBlockEntities;
 import com.arcana.mod.registry.ModCards;
+import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.registry.ModEntities;
 import com.arcana.mod.wand.WandData;
 
@@ -13,36 +14,40 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+// Entry point of the mod. It only connects every DeferredRegister and listener to the event buses
+// and builds the creative tab; game objects are declared in the registry package.
 @Mod(Arcanamod.MODID)
 public class Arcanamod {
+
+    //> IDENTITY
+    // Mod id shared by every register and resource location, and the mod-wide logger.
+
     public static final String MODID = "arcanamod";
     public static final Logger LOGGER = LogUtils.getLogger();
+
+
+    //> ITEMS AND CREATIVE TAB
+    // Items that are not cards (the wand and the table's block item) and the mod's creative tab,
+    // which holds the wand, the preset wands, every card and the table.
 
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
-    // Referenciar ModBlocks aquí fuerza su inicialización a tiempo
+    // Referencing ModBlocks here forces it to be initialised in time
     public static final DeferredItem<BlockItem> ARCANA_TABLE_ITEM =
             ITEMS.registerSimpleBlockItem("arcana_table", ModBlocks.ARCANA_TABLE);
 
@@ -64,9 +69,11 @@ public class Arcanamod {
                         output.accept(ARCANA_TABLE_ITEM.get());
                     }).build());
 
-    public Arcanamod(IEventBus modEventBus, ModContainer modContainer) {
-        modEventBus.addListener(this::commonSetup);
 
+    //> SETUP
+    // Wiring of registers and listeners, run once when the mod is loaded.
+
+    public Arcanamod(IEventBus modEventBus) {
         ModBlocks.BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
@@ -77,34 +84,15 @@ public class Arcanamod {
         SpellEngineGameTests.TEST_FUNCTIONS.register(modEventBus);
         modEventBus.addListener(SpellEngineGameTests::registerTests);
 
-        NeoForge.EVENT_BUS.register(this);
         NeoForge.EVENT_BUS.addListener(ArcanaCommands::register);
 
         modEventBus.addListener(this::addCreative);
-
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
-    private void commonSetup(FMLCommonSetupEvent event) {
-        LOGGER.info("HELLO FROM COMMON SETUP");
-
-        if (Config.LOG_DIRT_BLOCK.getAsBoolean()) {
-            LOGGER.info("DIRT BLOCK >> {}", BuiltInRegistries.BLOCK.getKey(Blocks.DIRT));
-        }
-
-        LOGGER.info("{}{}", Config.MAGIC_NUMBER_INTRODUCTION.get(), Config.MAGIC_NUMBER.getAsInt());
-
-        Config.ITEM_STRINGS.get().forEach((item) -> LOGGER.info("ITEM >> {}", item));
-    }
-
+    // Also lists the table in the vanilla Building Blocks tab.
     private void addCreative(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
             event.accept(ARCANA_TABLE_ITEM);
         }
-    }
-
-    @SubscribeEvent
-    public void onServerStarting(ServerStartingEvent event) {
-        LOGGER.info("HELLO from server starting");
     }
 }
