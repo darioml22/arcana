@@ -136,6 +136,7 @@ public final class WandData {
         String backwards = idOf(ModCards.BACKWARDS.get());
         String highCost = idOf(ModCards.CAST_IF_HIGH_COST.get());
         String onFire = idOf(ModCards.CAST_IF_ON_FIRE.get());
+        String trigger = idOf(ModCards.TRIGGER.get());
 
         return List.of(
                 // Basic example: Fire and Heavy are stacked and applied to Projectile
@@ -152,7 +153,11 @@ public final class WandData {
                 // Explosion only while burning, a plain projectile otherwise
                 createWand(List.of(onFire, explosion, projectile), WandStats.DEFAULT, "Debug Wand: On Fire"),
                 // Infinite loop: hits the execution limit (or runs out of mana) and fails
-                createWand(List.of(heavy, restart), WandStats.DEFAULT, "Debug Wand: Failure")
+                createWand(List.of(heavy, restart), WandStats.DEFAULT, "Debug Wand: Failure"),
+                // Nested triggers: the projectile casts a projectile when it expires, and that one an
+                // explosion. Everything is paid in the cast: 10+5 for the first block, 10+5+25 for the payloads
+                createWand(List.of(trigger, projectile, trigger, projectile, explosion),
+                        WandStats.DEFAULT, "Debug Wand: Trigger")
         );
     }
 }

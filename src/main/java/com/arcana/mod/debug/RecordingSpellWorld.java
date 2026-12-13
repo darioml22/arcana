@@ -2,24 +2,30 @@ package com.arcana.mod.debug;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.ProjectileStats;
+import com.arcana.mod.engine.SpellPayload;
 import com.arcana.mod.interaction.SpellWorld;
 
 // SpellWorld for tests: records every effect instead of touching the world, and lets the test set
-// the answers to queries. Lets the game tests check which effects fired and with what stats.
+// the answers to queries. Lets the game tests check which effects fired, with what stats and, for
+// projectiles, with what payload.
 public final class RecordingSpellWorld implements SpellWorld {
 
     //> RECORDED EFFECTS
-    // The stats of every effect, in the order they fired: ProjectileStats for each launch and
-    // ExplosionStats for each explosion.
+    // Every effect in the order it fired: a ProjectileLaunch for each launch and the
+    // ExplosionStats of each explosion.
+
+    // A recorded launch: the projectile's stats and the payload it carries, if any.
+    public record ProjectileLaunch(ProjectileStats stats, Optional<SpellPayload> payload) {}
 
     private final List<Record> effects = new ArrayList<>();
 
     @Override
-    public void launchProjectile(ProjectileStats stats) {
-        effects.add(stats);
+    public void launchProjectile(ProjectileStats stats, Optional<SpellPayload> payload) {
+        effects.add(new ProjectileLaunch(stats, payload));
     }
 
     @Override

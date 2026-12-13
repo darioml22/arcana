@@ -15,6 +15,11 @@ import com.arcana.mod.card.Card;
 //
 // Every card read adds its cost to the pending mana cost; if that ever exceeds the wand's mana
 // the wand fails. Reaching the end discards the modifiers and moves the focus back to slot 0.
+//
+// An effect with the Trigger tag captures the next spell block as a payload: the block is read
+// in the same cast, so it is validated and paid now, and cast later from a mirror of the wand
+// (see SpellPayload and ExecutionContext's payload capture).
+//
 // The engine is stateless: everything it reads and changes lives in the ExecutionContext.
 public final class SpellEngine {
 
@@ -49,8 +54,13 @@ public final class SpellEngine {
 
             if (!ctx.isFocusInBounds()) {
                 ctx.trace("End of wand reached, " + ctx.getModifierStack().size() + " modifier(s) discarded");
+                // An open capture means an effect with Trigger already fired in this cast
+                boolean fired = ctx.isCapturing();
+                while (ctx.isCapturing()) {
+                    ctx.closeCapture();
+                }
                 ctx.endLoop();
-                return CastResult.END_OF_WAND;
+                return fired ? CastResult.CAST_END_OF_WAND : CastResult.END_OF_WAND;
             }
 
             int slot = ctx.getFocus();
@@ -85,6 +95,16 @@ public final class SpellEngine {
 
             if (!ctx.consumeFocusOverride()) {
                 ctx.advance();
+            }
+
+            // A Trigger effect asked for the next block: capture it before closing anything, so a
+            // Trigger inside a payload opens a nested capture. Every capture whose block has fired
+            // its effect is closed, innermost first.
+            if (ctx.hasPendingCapture()) {
+                ctx.openCapture();
+            }
+            while (ctx.isCapturing() && ctx.getEffectCredits() <= 0) {
+                ctx.closeCapture();
             }
 
             if (ctx.getEffectCredits() <= 0) {

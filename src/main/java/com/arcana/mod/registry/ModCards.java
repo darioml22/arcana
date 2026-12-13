@@ -1,6 +1,7 @@
 package com.arcana.mod.registry;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import com.arcana.mod.Arcanamod;
@@ -9,6 +10,7 @@ import com.arcana.mod.card.EffectCard;
 import com.arcana.mod.card.LogicCard;
 import com.arcana.mod.card.ModCard;
 import com.arcana.mod.card.SpellStat;
+import com.arcana.mod.card.SpellTag;
 import com.arcana.mod.card.StatChange;
 import com.arcana.mod.engine.ExecutionContext;
 import com.arcana.mod.effectstats.ExplosionStats;
@@ -33,14 +35,23 @@ public final class ModCards {
 
     //> EFFECT CARDS
     // Cards that act on the world, always through ctx.world(). Each declares the stats its
-    // modifiers may change.
+    // modifiers may change and the tags they may give it.
 
     public static final DeferredItem<EffectCard> PROJECTILE = CARDS.registerItem(
         "projectile_card",
         props -> new EffectCard(props, "Projectile", "Launches a projectile", 0, 5F,
                 "Deals damage on impact",
-                Set.of(SpellStat.DAMAGE, SpellStat.SPEED, SpellStat.FIRE_SECONDS, SpellStat.GRAVITY),
-                (ctx, mods) -> ctx.world().launchProjectile(ProjectileStats.from(mods))),
+                Set.of(SpellStat.DAMAGE, SpellStat.SPEED, SpellStat.FIRE_SECONDS, SpellStat.GRAVITY, SpellStat.LIFETIME),
+                Set.of(SpellTag.TRIGGER),
+                (ctx, mods) -> {
+                    ProjectileStats stats = ProjectileStats.from(mods);
+                    if (mods.hasTag(SpellTag.TRIGGER)) {
+                        // Launched once the next block is captured, carrying it as its payload
+                        ctx.capturePayload((world, payload) -> world.launchProjectile(stats, payload));
+                    } else {
+                        ctx.world().launchProjectile(stats, Optional.empty());
+                    }
+                }),
         p -> p.stacksTo(CARD_STACK_SIZE));
 
     public static final DeferredItem<EffectCard> EXPLOSION = CARDS.registerItem(
@@ -48,12 +59,13 @@ public final class ModCards {
         props -> new EffectCard(props, "Explosion", "Creates an explosion", 1, 25F,
                 "Explodes at the caster's position, also hitting the caster",
                 Set.of(SpellStat.RADIUS, SpellStat.FIRE_SECONDS),
+                Set.of(),
                 (ctx, mods) -> ctx.world().explode(ExplosionStats.from(mods))),
         p -> p.stacksTo(CARD_STACK_SIZE));
 
 
     //> MODIFIER CARDS
-    // Cards that change the stats of the next effect.
+    // Cards that change the stats of the next effect or give it a tag.
 
     public static final DeferredItem<ModCard> FIRE = CARDS.registerItem(
             "fire_card",
@@ -66,6 +78,12 @@ public final class ModCards {
             props -> new ModCard(props, "Heavy", "Slower but harder hitting", 3, 15F,
                     List.of(StatChange.multiply(SpellStat.SPEED, 0.5F),
                             StatChange.multiply(SpellStat.DAMAGE, 2.0F))),
+            p -> p.stacksTo(CARD_STACK_SIZE));
+
+    public static final DeferredItem<ModCard> TRIGGER = CARDS.registerItem(
+            "trigger_card",
+            props -> new ModCard(props, "Trigger", "The projectile casts the next spell block when it expires", 9, 10F,
+                    List.of(), Set.of(SpellTag.TRIGGER)),
             p -> p.stacksTo(CARD_STACK_SIZE));
 
 

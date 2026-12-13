@@ -4,7 +4,8 @@ package com.arcana.mod.card;
 public enum SpellStat {
 
     //> STATS
-    // RANGE is declared but no effect supports it yet.
+    // RANGE is declared but no effect supports it yet. LIFETIME is the maximum time a spell lasts
+    // before it expires, in seconds.
 
-    DAMAGE, SPEED, FIRE_SECONDS, GRAVITY, RADIUS, RANGE
+    DAMAGE, SPEED, FIRE_SECONDS, GRAVITY, RADIUS, RANGE, LIFETIME
 }

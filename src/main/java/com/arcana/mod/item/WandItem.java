@@ -66,7 +66,7 @@ public class WandItem extends Item {
         long now = level.getGameTime();
 
         ExecutionContext ctx = new ExecutionContext(
-                WandData.getLoadout(stack), new MinecraftSpellWorld(level, player),
+                WandData.getLoadout(stack), MinecraftSpellWorld.fromCaster(level, player),
                 stats.maxMana(), state.manaAt(now, stats), state.focus(), state.reversed());
 
         CastResult result = SpellEngine.cast(ctx);
@@ -94,12 +94,7 @@ public class WandItem extends Item {
         }
 
         serverPlayer.sendSystemMessage(statusLine(result, ctx, stats), true);
-        if (SpellTrace.isTracing(player.getUUID())) {
-            serverPlayer.sendSystemMessage(Component.literal("--- Cast: " + result + " ---").withStyle(ChatFormatting.GOLD));
-            for (String line : ctx.getTrace()) {
-                serverPlayer.sendSystemMessage(Component.literal(line).withStyle(ChatFormatting.GRAY));
-            }
-        }
+        SpellTrace.sendIfTracing(serverPlayer, "Cast: " + result, ctx.getTrace());
 
         return InteractionResult.SUCCESS;
     }

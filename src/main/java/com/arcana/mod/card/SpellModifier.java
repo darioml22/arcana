@@ -1,10 +1,12 @@
 package com.arcana.mod.card;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
-// The stat changes one effect accepted from the modifier stack, and the formula that turns them
-// into final stat values.
+// The stat changes and tags one effect accepted from the modifier stack, and the formula that turns
+// the changes into final stat values.
 public class SpellModifier {
 
     //> CHANGES
@@ -17,7 +19,21 @@ public class SpellModifier {
     }
 
     public boolean isEmpty() {
-        return changes.isEmpty();
+        return changes.isEmpty() && tags.isEmpty();
+    }
+
+
+    //> TAGS
+    // Behaviours the effect accepted. A tag applied twice counts once.
+
+    private final Set<SpellTag> tags = EnumSet.noneOf(SpellTag.class);
+
+    public void addTag(SpellTag tag) {
+        tags.add(tag);
+    }
+
+    public boolean hasTag(SpellTag tag) {
+        return tags.contains(tag);
     }
 
 

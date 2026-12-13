@@ -1,9 +1,12 @@
 package com.arcana.mod.engine;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import com.arcana.mod.card.Card;
 import com.arcana.mod.card.ModCard;
@@ -19,7 +22,7 @@ import com.arcana.mod.interaction.SpellWorld;
 // off one end of the wand, which the engine treats as the end of the loop.
 //
 // The public methods are what cards may use. The lifecycle methods are package-private so that
-// only SpellEngine can start, end or fail a cast.
+// only SpellEngine can start, end or fail a cast, or open and close a payload capture.
 public class ExecutionContext {
 
     //> STATE
@@ -29,7 +32,8 @@ public class ExecutionContext {
     public static final int DEFAULT_EFFECT_CREDITS = 1;
 
     private final List<Card> slots; // null entries are empty slots
-    private final SpellWorld world;
+    private final SpellWorld baseWorld;
+    private SpellWorld world; // baseWorld, or a SilentSpellWorld while a payload is captured
     private final float maxMana;
 
     private int focus;
@@ -45,7 +49,8 @@ public class ExecutionContext {
     public ExecutionContext(List<Card> slots, SpellWorld world,
                             float maxMana, float mana, int focus, boolean reversed) {
         this.slots = new ArrayList<>(slots);
-        this.world = Objects.requireNonNull(world);
+        this.baseWorld = Objects.requireNonNull(world);
+        this.world = baseWorld;
         this.maxMana = maxMana;
         this.mana = mana;
         this.focus = focus;
@@ -63,13 +68,15 @@ public class ExecutionContext {
         effectCredits = DEFAULT_EFFECT_CREDITS;
         focusOverridden = false;
         trace.clear();
+        dropCaptures();
         if (!isFocusInBounds()) {
             focus = 0;
             reversed = false;
         }
     }
 
-    // End of the wand reached: discard modifiers and go back to slot 0, reading forwards.
+    // End of the wand reached: discard modifiers and go back to slot 0, reading forwards. The
+    // engine closes any open capture before.
     void endLoop() {
         modStack.clear();
         pendingManaCost = 0F;
@@ -77,9 +84,11 @@ public class ExecutionContext {
         reversed = false;
     }
 
-    // Wand failure: mana is reset to 0, focus to slot 0 and the modifier stack is emptied.
+    // Wand failure: mana is reset to 0, focus to slot 0 and the modifier stack is emptied. Open
+    // captures are dropped without running their actions, so nothing more is cast.
     void fail() {
         endLoop();
+        dropCaptures();
         mana = 0F;
     }
 
@@ -215,11 +224,16 @@ public class ExecutionContext {
         return pendingManaCost <= mana;
     }
 
-    // Pays the pending cost and returns the amount paid.
+    // Pays the pending cost and returns the amount paid. While payloads are being captured, the
+    // amount also goes to the budget of every open capture, so a payload's budget includes the
+    // payloads nested in it.
     public float payPendingManaCost() {
         float paid = pendingManaCost;
         mana = Math.max(0F, mana - paid);
         pendingManaCost = 0F;
+        for (CaptureFrame frame : captures) {
+            frame.budget += paid;
+        }
         return paid;
     }
 
@@ -257,8 +271,105 @@ public class ExecutionContext {
     }
 
 
+    //> PAYLOAD CAPTURE
+    // An effect with the Trigger tag asks for the next spell block to be captured as its payload.
+    // The engine then keeps reading as usual, with one effect credit and a silent world, until
+    // that block's effect fires; what was paid meanwhile becomes the payload's budget. Captures
+    // nest as a stack, one per Trigger.
+
+    // What an effect does once its payload is captured, typically launching the spell that
+    // carries it. The world is the one the effect was read in; the payload is empty if the wand
+    // ended before the block fired an effect.
+    @FunctionalInterface
+    public interface PayloadAction {
+        void onCaptured(SpellWorld world, Optional<SpellPayload> payload);
+    }
+
+    // State of one open capture: where the block starts, what to restore when it closes and the
+    // budget paid so far.
+    private static final class CaptureFrame {
+        private final SpellWorld outerWorld;
+        private final int outerEffectCredits;
+        private final int startFocus;
+        private final boolean startReversed;
+        private final PayloadAction action;
+        private float budget = 0F;
+
+        private CaptureFrame(SpellWorld outerWorld, int outerEffectCredits, int startFocus,
+                             boolean startReversed, PayloadAction action) {
+            this.outerWorld = outerWorld;
+            this.outerEffectCredits = outerEffectCredits;
+            this.startFocus = startFocus;
+            this.startReversed = startReversed;
+            this.action = action;
+        }
+    }
+
+    private final Deque<CaptureFrame> captures = new ArrayDeque<>();
+    private PayloadAction pendingCapture = null;
+
+    // Asks the engine to capture the next spell block as a payload once the current card ends.
+    // Meant to be called from an effect's action, at most once per effect.
+    public void capturePayload(PayloadAction action) {
+        Objects.requireNonNull(action);
+        if (pendingCapture != null) {
+            throw new IllegalStateException("A payload capture is already pending for this card");
+        }
+        pendingCapture = action;
+    }
+
+    boolean hasPendingCapture() {
+        return pendingCapture != null;
+    }
+
+    boolean isCapturing() {
+        return !captures.isEmpty();
+    }
+
+    // Opens the pending capture: the block starts at the current focus, reads with one effect
+    // credit and its effects go to a silent world.
+    void openCapture() {
+        if (pendingCapture == null) {
+            throw new IllegalStateException("No payload capture was requested");
+        }
+        captures.push(new CaptureFrame(world, effectCredits, focus, reversed, pendingCapture));
+        pendingCapture = null;
+        world = new SilentSpellWorld(world);
+        effectCredits = DEFAULT_EFFECT_CREDITS;
+        trace("  -> capturing the next spell block as a payload, from slot " + focus);
+    }
+
+    // Closes the innermost capture and runs its action in the world the effect was read in. The
+    // payload exists only if the block fired its effect (its credit was used); otherwise the wand
+    // ended first and the payload is empty.
+    void closeCapture() {
+        CaptureFrame frame = captures.pop();
+        boolean blockFired = effectCredits <= 0;
+        world = frame.outerWorld;
+        effectCredits = frame.outerEffectCredits;
+
+        Optional<SpellPayload> payload = Optional.empty();
+        if (blockFired) {
+            payload = Optional.of(new SpellPayload(slots, frame.startFocus, frame.startReversed, maxMana, frame.budget));
+            trace("  -> payload captured from slot " + frame.startFocus + ", budget " + Card.formatMana(frame.budget));
+        } else {
+            trace("  -> no spell block to capture: no payload");
+        }
+        frame.action.onCaptured(world, payload);
+    }
+
+    // Forgets every capture without running its action and goes back to the wand's world.
+    private void dropCaptures() {
+        captures.clear();
+        pendingCapture = null;
+        world = baseWorld;
+    }
+
+
     //> WORLD
     // The only way cards reach the world, for effects and conditions (see the interaction package).
+    // While a payload is captured it is a silent world: effects are dropped and queries still
+    // reach the caster of the cast.
 
     public SpellWorld world() { return world; }
 }
