@@ -25,8 +25,8 @@ public class LogicCard extends Card {
     private final LogicAction action;
 
     public LogicCard(Item.Properties properties, String cardName, String cardDescription,
-                     int textureIndex, float manaCost, LogicAction action) {
-        super(properties, Type.LOGIC, cardName, cardDescription, textureIndex, manaCost);
+                     int textureIndex, float manaCost, CardDelays delays, LogicAction action) {
+        super(properties, Type.LOGIC, cardName, cardDescription, textureIndex, manaCost, delays);
         this.action = action;
     }
 

@@ -2,16 +2,18 @@ package com.arcana.mod.item;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
-import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.card.Card;
 import com.arcana.mod.engine.CastResult;
 import com.arcana.mod.engine.ExecutionContext;
 import com.arcana.mod.engine.SpellEngine;
 import com.arcana.mod.interaction.MinecraftSpellWorld;
 import com.arcana.mod.wand.SpellTrace;
+import com.arcana.mod.wand.WandCooldown;
 import com.arcana.mod.wand.WandData;
+import com.arcana.mod.wand.WandMirrors;
 import com.arcana.mod.wand.WandState;
 import com.arcana.mod.wand.WandStats;
 
@@ -46,8 +48,6 @@ public class WandItem extends Item {
     //> CASTING
     // One use of the wand: run the engine, save its state, apply a cooldown and report the result.
 
-    // Cooldown in ticks after using a wand with no cards.
-    private static final int EMPTY_WAND_COOLDOWN = 10;
     // Volume and pitch of the extinguish sound played when the wand fails.
     private static final float FAILURE_SOUND_VOLUME = 0.6F;
     private static final float FAILURE_SOUND_PITCH = 1.4F;
@@ -64,26 +64,21 @@ public class WandItem extends Item {
         WandStats stats = WandData.getStats(stack);
         WandState state = WandData.getState(stack);
         long now = level.getGameTime();
+        // Payloads captured in this cast follow the wand through its mirror, which needs an id
+        UUID wandId = WandData.ensureId(stack);
 
         ExecutionContext ctx = new ExecutionContext(
                 WandData.getLoadout(stack), MinecraftSpellWorld.fromCaster(level, player),
-                stats.maxMana(), state.manaAt(now, stats), state.focus(), state.reversed());
+                WandMirrors.getOrCreate(wandId, state, stats),
+                stats.maxMana(), state.manaAt(now, stats), state.focus(), state.reversed(), state.loopRechargeTicks());
 
         CastResult result = SpellEngine.cast(ctx);
 
-        stack.set(ModDataComponents.WAND_STATE.get(),
-                new WandState(ctx.getFocus(), ctx.isReversed(), ctx.getMana(), now));
+        WandData.setState(stack, new WandState(ctx.getFocus(), ctx.isReversed(), ctx.getMana(), now,
+                WandCooldown.nextLoopRecharge(result, ctx.getLoopRechargeTicks())));
 
-        // The result's flags choose the cooldown: the recharge time when the loop ended (never shorter
-        // than the cast delay), the cast delay after a spell block, and a short one otherwise.
-        int cooldown;
-        if (result.triggersRecharge()) {
-            cooldown = Math.max(stats.castDelay(), stats.rechargeTime());
-        } else if (result.fired()) {
-            cooldown = stats.castDelay();
-        } else {
-            cooldown = EMPTY_WAND_COOLDOWN;
-        }
+        // The result's flags and the delays the cards added choose the cooldown (see WandCooldown)
+        int cooldown = WandCooldown.cooldown(result, stats, ctx.getCastDelayTicks(), ctx.getLoopRechargeTicks());
         if (cooldown > 0) {
             player.getCooldowns().addCooldown(stack, cooldown);
         }

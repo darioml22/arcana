@@ -15,6 +15,7 @@ import com.arcana.mod.card.Card;
 //
 // Every card read adds its cost to the pending mana cost; if that ever exceeds the wand's mana
 // the wand fails. Reaching the end discards the modifiers and moves the focus back to slot 0.
+// Every card read also adds its delays to the wand's cooldown (see ExecutionContext's delays).
 //
 // An effect with the Trigger tag captures the next spell block as a payload: the block is read
 // in the same cast, so it is validated and paid now, and cast later from a mirror of the wand
@@ -37,14 +38,21 @@ public final class SpellEngine {
 
     // Runs one use of the wand and returns how it ended. The context is left with the focus,
     // direction and mana to persist on the wand. A card that returns false or throws ends in
-    // FAILURE_CARD, so a faulty card cannot crash the server.
+    // FAILURE_CARD, so a faulty card cannot crash the server. Mana absorbed during the cast is
+    // added once it finishes.
     public static CastResult cast(ExecutionContext ctx) {
         if (!ctx.hasAnyCard()) {
             return CastResult.EMPTY;
         }
 
         ctx.beginCast();
+        CastResult result = read(ctx);
+        ctx.finishCast();
+        return result;
+    }
 
+    // Reads cards until the cast ends, and returns how it ended.
+    private static CastResult read(ExecutionContext ctx) {
         for (int steps = 0; ; steps++) {
             if (steps >= EXECUTION_LIMIT) {
                 ctx.trace("Execution limit (" + EXECUTION_LIMIT + ") reached: wand failure");
@@ -54,8 +62,8 @@ public final class SpellEngine {
 
             if (!ctx.isFocusInBounds()) {
                 ctx.trace("End of wand reached, " + ctx.getModifierStack().size() + " modifier(s) discarded");
-                // An open capture means an effect with Trigger already fired in this cast
-                boolean fired = ctx.isCapturing();
+                // Effects fired before the end (e.g. with multi-cast credits left) still count as a cast
+                boolean fired = ctx.getEffectsFired() > 0;
                 while (ctx.isCapturing()) {
                     ctx.closeCapture();
                 }
@@ -79,6 +87,7 @@ public final class SpellEngine {
                 ctx.fail();
                 return CastResult.FAILURE_NO_MANA;
             }
+            ctx.addDelays(card.getDelays());
 
             boolean ok;
             try {

@@ -3,7 +3,9 @@ package com.arcana.mod.engine;
 import java.util.Objects;
 import java.util.Optional;
 
+import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
+import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
 import com.arcana.mod.interaction.SpellWorld;
 
@@ -26,10 +28,16 @@ final class SilentSpellWorld implements SpellWorld {
     // Dropped.
 
     @Override
-    public void launchProjectile(ProjectileStats stats, Optional<SpellPayload> payload) {}
+    public void launchProjectile(ProjectileKind kind, ProjectileStats stats, Optional<SpellPayload> payload) {}
 
     @Override
     public void explode(ExplosionStats stats) {}
+
+    @Override
+    public void placeBlock(BlockStats stats) {}
+
+    @Override
+    public void breakBlock(BlockStats stats) {}
 
 
     //> QUERIES

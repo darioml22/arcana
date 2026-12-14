@@ -3,6 +3,7 @@ package com.arcana.mod.wand;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
@@ -66,11 +67,47 @@ public final class WandData {
         return wand.getOrDefault(ModDataComponents.WAND_STATE.get(), WandState.DEFAULT);
     }
 
+    // The wand's id, or null if it has never been used.
+    public static @Nullable UUID getId(ItemStack wand) {
+        return wand.get(ModDataComponents.WAND_ID.get());
+    }
+
+
+    //> UPDATING
+    // The only way to change the stats or state of an existing wand, so its live mirror (the
+    // payloads in flight) always sees the change.
+
+    // Gives the wand an id if it has none yet, and returns it.
+    public static UUID ensureId(ItemStack wand) {
+        UUID id = getId(wand);
+        if (id == null) {
+            id = UUID.randomUUID();
+            wand.set(ModDataComponents.WAND_ID.get(), id);
+        }
+        return id;
+    }
+
+    // Stores new stats and state on the wand and pushes them to its live mirror.
+    public static void update(ItemStack wand, WandStats stats, WandState state) {
+        wand.set(ModDataComponents.WAND_STATS.get(), stats);
+        wand.set(ModDataComponents.WAND_STATE.get(), state);
+        UUID id = getId(wand);
+        if (id != null) {
+            WandMirrors.push(id, state, stats);
+        }
+    }
+
+    // Stores a new state, keeping the stats, and pushes both to the wand's live mirror.
+    public static void setState(ItemStack wand, WandState state) {
+        update(wand, getStats(wand), state);
+    }
+
 
     //> BUILDING
     // Creates wand stacks.
 
-    // A new wand with the given loadout and stats, full mana and an optional custom name.
+    // A new wand with the given loadout and stats, full mana and an optional custom name. It has
+    // no id until its first use, so no mirror can need its values yet.
     public static ItemStack createWand(List<String> cardIds, WandStats stats, @Nullable String name) {
         ItemStack wand = new ItemStack(Arcanamod.WAND.get());
         wand.set(ModDataComponents.SPELLS.get(), List.copyOf(cardIds));
@@ -134,7 +171,7 @@ public final class WandData {
         String skip = idOf(ModCards.SKIP.get());
         String restart = idOf(ModCards.RESTART.get());
         String backwards = idOf(ModCards.BACKWARDS.get());
-        String highCost = idOf(ModCards.CAST_IF_HIGH_COST.get());
+        String highMana = idOf(ModCards.CAST_IF_HIGH_MANA.get());
         String onFire = idOf(ModCards.CAST_IF_ON_FIRE.get());
         String trigger = idOf(ModCards.TRIGGER.get());
 
@@ -143,10 +180,11 @@ public final class WandData {
                 createWand(List.of(fire, heavy, projectile), WandStats.DEFAULT, "Debug Wand: Basic"),
                 // Empty slot example: the empty slot is ignored
                 createWand(List.of(fire, EMPTY_SLOT, projectile), WandStats.DEFAULT, "Debug Wand: Empty Slot"),
-                // Logic example: max mana is tuned so Cast if high cost is false on the first pass
-                // (15 < 30) and true after Restart (35 >= 30).
-                createWand(List.of(heavy, highCost, skip, restart, fire, projectile),
-                        new WandStats(8, 60F, 20F, 10, 30), "Debug Wand: Logic"),
+                // Logic example: Restart stacks Heavy while the wand keeps at least half its mana once
+                // the block is paid (85, 65), and is skipped when it does not (45): Projectile fires
+                // with three Heavy
+                createWand(List.of(heavy, highMana, restart, fire, projectile),
+                        WandStats.DEFAULT, "Debug Wand: Logic"),
                 // Skip / Backwards: casts Projectile, then Projectile again reading backwards, then Explosion
                 createWand(List.of(skip, explosion, heavy, projectile, backwards),
                         WandStats.DEFAULT, "Debug Wand: Backwards"),

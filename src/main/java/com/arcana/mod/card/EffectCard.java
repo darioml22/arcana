@@ -20,11 +20,12 @@ import net.minecraft.world.item.component.TooltipDisplay;
 public class EffectCard extends Card {
 
     //> ACTION
-    // What the effect does in the world, given the stat changes it accepted.
+    // What the effect does in the world, given the stat changes it accepted. Returning false asks for
+    // a wand failure, like Card.execute.
 
     @FunctionalInterface
     public interface EffectAction {
-        void fire(ExecutionContext ctx, SpellModifier mods);
+        boolean fire(ExecutionContext ctx, SpellModifier mods);
     }
 
 
@@ -38,9 +39,9 @@ public class EffectCard extends Card {
     private final EffectAction action;
 
     public EffectCard(Item.Properties properties, String cardName, String cardDescription,
-                      int textureIndex, float manaCost, String effectDescription,
+                      int textureIndex, float manaCost, CardDelays delays, String effectDescription,
                       Set<SpellStat> supportedStats, Set<SpellTag> supportedTags, EffectAction action) {
-        super(properties, Type.EFFECT, cardName, cardDescription, textureIndex, manaCost);
+        super(properties, Type.EFFECT, cardName, cardDescription, textureIndex, manaCost, delays);
         this.effectDescription = effectDescription;
         this.supportedStats = Set.copyOf(supportedStats);
         this.supportedTags = Set.copyOf(supportedTags);
@@ -63,8 +64,9 @@ public class EffectCard extends Card {
 
     // Consumes every modifier in the stack, pays the accumulated mana of the spell block
     // and fires the effect. Unsupported stat changes and tags are discarded, but the mana of their
-    // cards is still paid. With no effect credits left it reports a failure; the engine stops
-    // before that can happen, so it is only a safeguard.
+    // cards is still paid. The effect's own result is returned, so an effect can make the wand fail.
+    // With no effect credits left it reports a failure; the engine stops before that can happen, so
+    // it is only a safeguard.
     @Override
     public boolean execute(ExecutionContext context) {
         if (context.getEffectCredits() <= 0) {
@@ -92,8 +94,7 @@ public class EffectCard extends Card {
                 + (modifiers.isEmpty() ? "" : " with " + modifiers.stream().map(Card::getCardName).collect(Collectors.joining(", ")))
                 + ", paying " + formatMana(paid) + " mana");
 
-        action.fire(context, mods);
-        return true;
+        return action.fire(context, mods);
     }
 
 

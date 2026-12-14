@@ -1,10 +1,12 @@
 package com.arcana.mod.card;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import com.arcana.mod.engine.ExecutionContext;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -34,12 +36,14 @@ public abstract class Card extends Item {
 
     //> METADATA
     // Data shared by every card, fixed at registration. textureIndex is stored but not read yet.
+    // delays are what the card adds to the cooldown of the wand that reads it (see CardDelays).
 
     private final Type cardType;
     private final String cardName;
     private final String cardDescription;
     private final int textureIndex;
     private final float manaCost;
+    private final CardDelays delays;
 
     public Card(
             Item.Properties properties,
@@ -47,7 +51,8 @@ public abstract class Card extends Item {
             String cardName,
             String cardDescription,
             int textureIndex,
-            float manaCost
+            float manaCost,
+            CardDelays delays
     ) {
         super(properties);
         this.cardType = cardType;
@@ -55,6 +60,7 @@ public abstract class Card extends Item {
         this.cardDescription = cardDescription;
         this.textureIndex = textureIndex;
         this.manaCost = manaCost;
+        this.delays = Objects.requireNonNull(delays);
     }
 
     public Type getCardType() { return cardType; }
@@ -66,6 +72,8 @@ public abstract class Card extends Item {
     public int getTextureIndex() { return textureIndex; }
 
     public float getManaCost() { return manaCost; }
+
+    public CardDelays getDelays() { return delays; }
 
 
     //> EXECUTION
@@ -79,7 +87,7 @@ public abstract class Card extends Item {
 
 
     //> TOOLTIP
-    // Hover text shared by every card: category, description and mana cost.
+    // Hover text shared by every card: category, description, mana cost and, if any, its delays.
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context,
@@ -88,10 +96,19 @@ public abstract class Card extends Item {
                 .withStyle(cardType.color()));
         tooltip.accept(Component.literal(cardDescription).withStyle(ChatFormatting.GRAY));
         tooltip.accept(Component.literal("Mana cost: " + formatMana(manaCost)).withStyle(ChatFormatting.BLUE));
+        if (!delays.isNone()) {
+            tooltip.accept(Component.literal("Cast delay: " + formatDelay(delays.castDelayTicks())
+                    + "  Recharge: " + formatDelay(delays.rechargeTicks())).withStyle(ChatFormatting.GRAY));
+        }
     }
 
     // Formats a mana value without decimals when it is a whole number ("5" instead of "5.0").
     public static String formatMana(float mana) {
         return mana == Math.floor(mana) ? String.valueOf((int) mana) : String.format("%.1f", mana);
+    }
+
+    // Formats a delay in ticks as signed seconds ("+0.15s", "-0.50s").
+    public static String formatDelay(int ticks) {
+        return String.format("%+.2fs", (float) ticks / SharedConstants.TICKS_PER_SECOND);
     }
 }

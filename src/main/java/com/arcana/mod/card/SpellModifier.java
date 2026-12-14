@@ -1,12 +1,12 @@
 package com.arcana.mod.card;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
+import java.util.EnumMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
-// The stat changes and tags one effect accepted from the modifier stack, and the formula that turns
-// the changes into final stat values.
+// The stat changes and tag copies one effect accepted from the modifier stack, and the formula
+// that turns the changes into final stat values.
 public class SpellModifier {
 
     //> CHANGES
@@ -19,21 +19,31 @@ public class SpellModifier {
     }
 
     public boolean isEmpty() {
-        return changes.isEmpty() && tags.isEmpty();
+        return changes.isEmpty() && tagCopies.isEmpty();
     }
 
 
     //> TAGS
-    // Behaviours the effect accepted. A tag applied twice counts once.
+    // Behaviours the effect accepted, with how many copies of each. Copies over a tag's limit are
+    // not counted.
 
-    private final Set<SpellTag> tags = EnumSet.noneOf(SpellTag.class);
+    private final Map<SpellTag, Integer> tagCopies = new EnumMap<>(SpellTag.class);
 
-    public void addTag(SpellTag tag) {
-        tags.add(tag);
+    // Counts one more copy of the tag, up to its limit. Returns false if the copy was over it.
+    public boolean addTag(SpellTag tag) {
+        int copies = tagCount(tag);
+        if (copies >= tag.maxCopies()) return false;
+
+        tagCopies.put(tag, copies + 1);
+        return true;
+    }
+
+    public int tagCount(SpellTag tag) {
+        return tagCopies.getOrDefault(tag, 0);
     }
 
     public boolean hasTag(SpellTag tag) {
-        return tags.contains(tag);
+        return tagCount(tag) > 0;
     }
 
 

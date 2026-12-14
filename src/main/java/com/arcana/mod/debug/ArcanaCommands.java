@@ -9,7 +9,6 @@ import java.util.concurrent.CompletableFuture;
 import com.arcana.mod.card.Card;
 import com.arcana.mod.item.WandItem;
 import com.arcana.mod.registry.ModCards;
-import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.wand.SpellTrace;
 import com.arcana.mod.wand.WandData;
 import com.arcana.mod.wand.WandState;
@@ -132,7 +131,8 @@ public final class ArcanaCommands {
     //> HELD WAND
     // Commands that inspect or change the wand in the player's hand.
 
-    // Prints the stats, current mana, focus and slots of the held wand.
+    // Prints the stats, current mana, focus, recharge accumulated in the loop and slots of the held
+    // wand.
     private static int inspect(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ItemStack wand = heldWand(player);
@@ -149,20 +149,22 @@ public final class ArcanaCommands {
                 mana, stats.maxMana(), stats.manaRegen(), stats.castDelay(), stats.rechargeTime(), stats.capacity()))
                 .withStyle(ChatFormatting.AQUA), false);
         source.sendSuccess(() -> Component.literal("Focus: slot " + (state.focus() + 1) + ", reading "
-                + (state.reversed() ? "backwards" : "forwards")).withStyle(ChatFormatting.GRAY), false);
+                + (state.reversed() ? "backwards" : "forwards")
+                + " | loop recharge " + state.loopRechargeTicks() + " t").withStyle(ChatFormatting.GRAY), false);
         for (Component line : WandItem.describeSlots(wand)) {
             source.sendSuccess(() -> line, false);
         }
         return 1;
     }
 
-    // Restores the default state (full mana, focus on slot 1, reading forwards) and clears the cooldown.
+    // Restores the default state (full mana, focus on slot 1, reading forwards, no loop recharge) and
+    // clears the cooldown.
     private static int reset(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ItemStack wand = heldWand(player);
         if (wand == null) return noWand(ctx);
 
-        wand.set(ModDataComponents.WAND_STATE.get(), WandState.DEFAULT);
+        WandData.setState(wand, WandState.DEFAULT);
         player.getCooldowns().removeCooldown(player.getCooldowns().getCooldownGroup(wand));
         ctx.getSource().sendSuccess(() -> Component.literal("Wand reset: full mana, focus on slot 1"), false);
         return 1;
@@ -180,8 +182,7 @@ public final class ArcanaCommands {
                 FloatArgumentType.getFloat(ctx, "manaRegen"),
                 IntegerArgumentType.getInteger(ctx, "castDelay"),
                 IntegerArgumentType.getInteger(ctx, "rechargeTime"));
-        wand.set(ModDataComponents.WAND_STATS.get(), stats);
-        wand.set(ModDataComponents.WAND_STATE.get(), WandState.DEFAULT);
+        WandData.update(wand, stats, WandState.DEFAULT);
         ctx.getSource().sendSuccess(() -> Component.literal("Wand stats updated and mana refilled"), false);
         return 1;
     }

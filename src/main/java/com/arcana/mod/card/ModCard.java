@@ -18,13 +18,13 @@ public class ModCard extends Card {
     private final Set<SpellTag> tags;
 
     public ModCard(Item.Properties properties, String cardName, String cardDescription,
-                   int textureIndex, float manaCost, List<StatChange> changes) {
-        this(properties, cardName, cardDescription, textureIndex, manaCost, changes, Set.of());
+                   int textureIndex, float manaCost, CardDelays delays, List<StatChange> changes) {
+        this(properties, cardName, cardDescription, textureIndex, manaCost, delays, changes, Set.of());
     }
 
     public ModCard(Item.Properties properties, String cardName, String cardDescription,
-                   int textureIndex, float manaCost, List<StatChange> changes, Set<SpellTag> tags) {
-        super(properties, Type.MOD, cardName, cardDescription, textureIndex, manaCost);
+                   int textureIndex, float manaCost, CardDelays delays, List<StatChange> changes, Set<SpellTag> tags) {
+        super(properties, Type.MOD, cardName, cardDescription, textureIndex, manaCost, delays);
         this.changes = List.copyOf(changes);
         this.tags = Set.copyOf(tags);
     }

@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
+import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
 import com.arcana.mod.engine.SpellPayload;
 import com.arcana.mod.interaction.SpellWorld;
@@ -15,22 +17,38 @@ import com.arcana.mod.interaction.SpellWorld;
 public final class RecordingSpellWorld implements SpellWorld {
 
     //> RECORDED EFFECTS
-    // Every effect in the order it fired: a ProjectileLaunch for each launch and the
-    // ExplosionStats of each explosion.
+    // Every effect in the order it fired: a ProjectileLaunch for each launch, the ExplosionStats of
+    // each explosion, and a BlockPlacement or BlockBreak for each block effect.
 
-    // A recorded launch: the projectile's stats and the payload it carries, if any.
-    public record ProjectileLaunch(ProjectileStats stats, Optional<SpellPayload> payload) {}
+    // A recorded launch: the projectile's kind, its stats and the payload it carries, if any.
+    public record ProjectileLaunch(ProjectileKind kind, ProjectileStats stats, Optional<SpellPayload> payload) {}
+
+    // A recorded Place cobblestone, with its stats.
+    public record BlockPlacement(BlockStats stats) {}
+
+    // A recorded Break block, with its stats.
+    public record BlockBreak(BlockStats stats) {}
 
     private final List<Record> effects = new ArrayList<>();
 
     @Override
-    public void launchProjectile(ProjectileStats stats, Optional<SpellPayload> payload) {
-        effects.add(new ProjectileLaunch(stats, payload));
+    public void launchProjectile(ProjectileKind kind, ProjectileStats stats, Optional<SpellPayload> payload) {
+        effects.add(new ProjectileLaunch(kind, stats, payload));
     }
 
     @Override
     public void explode(ExplosionStats stats) {
         effects.add(stats);
+    }
+
+    @Override
+    public void placeBlock(BlockStats stats) {
+        effects.add(new BlockPlacement(stats));
+    }
+
+    @Override
+    public void breakBlock(BlockStats stats) {
+        effects.add(new BlockBreak(stats));
     }
 
     public List<Record> effects() {

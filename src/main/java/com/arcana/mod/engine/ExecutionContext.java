@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.arcana.mod.card.Card;
+import com.arcana.mod.card.CardDelays;
 import com.arcana.mod.card.ModCard;
 import com.arcana.mod.interaction.SpellWorld;
 
@@ -16,7 +17,8 @@ import com.arcana.mod.interaction.SpellWorld;
 // pointer) and reading direction, mana, the modifier stack and the world the spell acts on.
 //
 // Focus, direction and mana are meant to be persisted on the wand between casts (see
-// WandState); the modifier stack and pending cost only live for one cast.
+// WandState), and so is the recharge accumulated over the loop; the modifier stack, pending cost
+// and cast delay only live for one cast.
 //
 // The focus may temporarily sit outside [0, slotCount): that means the reading head ran
 // off one end of the wand, which the engine treats as the end of the loop.
@@ -26,7 +28,7 @@ import com.arcana.mod.interaction.SpellWorld;
 public class ExecutionContext {
 
     //> STATE
-    // Values given by the wand (slots, world, mana and position) and per-cast values that
+    // Values given by the wand (slots, world, mirror, mana and position) and per-cast values that
     // beginCast() resets.
 
     public static final int DEFAULT_EFFECT_CREDITS = 1;
@@ -34,27 +36,53 @@ public class ExecutionContext {
     private final List<Card> slots; // null entries are empty slots
     private final SpellWorld baseWorld;
     private SpellWorld world; // baseWorld, or a SilentSpellWorld while a payload is captured
+    private final WandMirror wand; // handed to every payload captured, to read the real wand later
     private final float maxMana;
+    private final boolean payloadCast;
+    private final float realWandMana; // only meaningful in a payload cast
 
     private int focus;
     private boolean reversed;
     private float mana;
 
     private final List<ModCard> modStack = new ArrayList<>();
-    private float pendingManaCost = 0F;
+    private float pendingBaseCost = 0F; // cost of the cards read in the block, once
+    private float absorbedMana = 0F; // added to the mana when the cast finishes
     private int effectCredits = DEFAULT_EFFECT_CREDITS;
+    private int effectsFired = 0;
+    private int castDelayTicks = 0;
+    private int loopRechargeTicks;
     private boolean focusOverridden = false;
     private final List<String> trace = new ArrayList<>();
 
-    public ExecutionContext(List<Card> slots, SpellWorld world,
-                            float maxMana, float mana, int focus, boolean reversed) {
+    // A wand use: the mana is the wand's own, so it is both what is spent and what wand cards read.
+    // loopRechargeTicks is the recharge the cards of the current loop added in earlier casts.
+    public ExecutionContext(List<Card> slots, SpellWorld world, WandMirror wand,
+                            float maxMana, float mana, int focus, boolean reversed, int loopRechargeTicks) {
+        this(slots, world, wand, maxMana, mana, focus, reversed, loopRechargeTicks, false, 0F);
+    }
+
+    // A payload cast (see SpellPayload.createContext): the mana is the payload's budget, and wand
+    // cards read the real wand's mana, given here. Its delays reach no wand, so it starts with none.
+    ExecutionContext(List<Card> slots, SpellWorld world, WandMirror wand, float maxMana, float budget,
+                     int focus, boolean reversed, float realWandMana) {
+        this(slots, world, wand, maxMana, budget, focus, reversed, 0, true, realWandMana);
+    }
+
+    private ExecutionContext(List<Card> slots, SpellWorld world, WandMirror wand, float maxMana, float mana,
+                             int focus, boolean reversed, int loopRechargeTicks, boolean payloadCast,
+                             float realWandMana) {
         this.slots = new ArrayList<>(slots);
         this.baseWorld = Objects.requireNonNull(world);
         this.world = baseWorld;
+        this.wand = Objects.requireNonNull(wand);
         this.maxMana = maxMana;
         this.mana = mana;
         this.focus = focus;
         this.reversed = reversed;
+        this.loopRechargeTicks = loopRechargeTicks;
+        this.payloadCast = payloadCast;
+        this.realWandMana = realWandMana;
     }
 
 
@@ -64,8 +92,11 @@ public class ExecutionContext {
     // Resets the per-cast state. A stale focus (e.g. the loadout shrank) restarts the loop.
     void beginCast() {
         modStack.clear();
-        pendingManaCost = 0F;
+        pendingBaseCost = 0F;
+        absorbedMana = 0F;
         effectCredits = DEFAULT_EFFECT_CREDITS;
+        effectsFired = 0;
+        castDelayTicks = 0;
         focusOverridden = false;
         trace.clear();
         dropCaptures();
@@ -79,17 +110,19 @@ public class ExecutionContext {
     // engine closes any open capture before.
     void endLoop() {
         modStack.clear();
-        pendingManaCost = 0F;
+        pendingBaseCost = 0F;
         focus = 0;
         reversed = false;
     }
 
     // Wand failure: mana is reset to 0, focus to slot 0 and the modifier stack is emptied. Open
-    // captures are dropped without running their actions, so nothing more is cast.
+    // captures are dropped without running their actions, so nothing more is cast, and mana
+    // absorbed in the cast is lost.
     void fail() {
         endLoop();
         dropCaptures();
         mana = 0F;
+        absorbedMana = 0F;
     }
 
     // Moves one slot in the current reading direction.
@@ -207,39 +240,72 @@ public class ExecutionContext {
 
     //> MANA
     // The wand's mana and the cost of the spell block being read. Only the engine adds to the
-    // pending cost; effects pay it.
+    // pending cost; effects pay it, and may absorb mana that arrives when the cast finishes.
 
     public float getMana() { return mana; }
 
     public float getMaxMana() { return maxMana; }
 
-    // Mana accumulated by the cards read in the current spell block, not yet paid.
-    public float getPendingManaCost() { return pendingManaCost; }
+    // Mana the wand will pay for the cards read in the current spell block, not yet paid. While
+    // payloads are captured, each card costs once per copy of every open capture (see
+    // capturePayload), so this is the cards' cost times those copies.
+    public float getPendingManaCost() { return pendingBaseCost * captureCopies(); }
 
     void addPendingManaCost(float cost) {
-        pendingManaCost += cost;
+        pendingBaseCost += cost;
     }
 
     public boolean canAffordPending() {
-        return pendingManaCost <= mana;
+        return getPendingManaCost() <= mana;
     }
 
-    // Pays the pending cost and returns the amount paid. While payloads are being captured, the
-    // amount also goes to the budget of every open capture, so a payload's budget includes the
-    // payloads nested in it.
+    // Pays the pending cost and returns the amount the wand paid. While payloads are being
+    // captured, it also goes to the budget of every open capture: each capture gets the cards' cost
+    // times the copies of the captures nested in it, which is what one of its copies pays for the
+    // block when cast. So a payload's budget includes the payloads nested in it.
     public float payPendingManaCost() {
-        float paid = pendingManaCost;
+        float paid = getPendingManaCost();
         mana = Math.max(0F, mana - paid);
-        pendingManaCost = 0F;
+        float perCopy = pendingBaseCost;
         for (CaptureFrame frame : captures) {
-            frame.budget += paid;
+            frame.budget += perCopy;
+            perCopy *= frame.copies;
         }
+        pendingBaseCost = 0F;
         return paid;
     }
 
-    // Adds mana to the wand (e.g. an "Absorb mana" effect), capped at the maximum.
-    public void addMana(float amount) {
-        mana = Math.min(maxMana, mana + amount);
+    // Mana absorbed by an effect (Absorb mana). It never helps pay the cast it is absorbed in:
+    // while a payload is captured it goes to the budget of every open capture, and otherwise it
+    // is set aside and added to the mana when the cast finishes. Both are capped at the max mana.
+    public void absorbMana(float amount) {
+        if (isCapturing()) {
+            for (CaptureFrame frame : captures) {
+                frame.budget = Math.min(maxMana, frame.budget + amount);
+            }
+            trace("  -> absorbs " + Card.formatMana(amount) + " mana into the payload's budget");
+            return;
+        }
+        absorbedMana += amount;
+        trace("  -> absorbs " + Card.formatMana(amount) + " mana, added when the cast finishes");
+    }
+
+    // Adds the mana absorbed during the cast, capped at the max mana. A failure has already
+    // discarded it.
+    void finishCast() {
+        if (absorbedMana > 0F) {
+            trace("Absorbed mana added: " + Card.formatMana(absorbedMana));
+        }
+        mana = Math.min(maxMana, mana + absorbedMana);
+        absorbedMana = 0F;
+    }
+
+    // The real wand's mana once the spell block being read is paid, for cards that look at the
+    // wand. In a wand use that is the mana minus the pending cost. In a payload cast the block was
+    // already paid by the wand during the original cast, so it is the real wand's current mana,
+    // with nothing subtracted.
+    public float getWandManaLeft() {
+        return payloadCast ? realWandMana : mana - getPendingManaCost();
     }
 
 
@@ -249,14 +315,41 @@ public class ExecutionContext {
     // Number of effect cards that may still fire in this cast before it ends.
     public int getEffectCredits() { return effectCredits; }
 
-    // Lets more effects fire in the same cast (e.g. a future "Double cast").
+    // Lets more effects fire in the same cast (the multi-cast cards).
     public void addEffectCredits(int amount) {
         effectCredits += amount;
     }
 
+    // Uses up one credit for an effect that fires, and counts it as fired in this cast.
     public void consumeEffectCredit() {
         effectCredits--;
+        effectsFired++;
     }
+
+    // Effects fired in this cast, including those of payloads being captured.
+    int getEffectsFired() { return effectsFired; }
+
+
+    //> DELAYS
+    // What the cards read add to the wand's cooldown: the cast delay of this cast, and the recharge
+    // accumulated over the whole loop. The caller turns them into a cooldown and resets the
+    // accumulated recharge once the loop ends.
+
+    // Adds the delays of a card read by the wand. Cards read while a payload is captured belong
+    // to the payload's mirror, so they add nothing to the wand.
+    void addDelays(CardDelays delays) {
+        if (isCapturing()) {
+            return;
+        }
+        castDelayTicks += delays.castDelayTicks();
+        loopRechargeTicks += delays.rechargeTicks();
+    }
+
+    // Cast delay the cards read in this cast added, before the wand's own.
+    public int getCastDelayTicks() { return castDelayTicks; }
+
+    // Recharge the cards read in this loop added so far, this cast included, before the wand's own.
+    public int getLoopRechargeTicks() { return loopRechargeTicks; }
 
 
     //> DEBUG TRACE
@@ -285,44 +378,72 @@ public class ExecutionContext {
         void onCaptured(SpellWorld world, Optional<SpellPayload> payload);
     }
 
-    // State of one open capture: where the block starts, what to restore when it closes and the
-    // budget paid so far.
+    // State of one open capture: where the block starts, how many copies of the payload will be
+    // cast, what to restore when it closes, the effects fired before it opened and the budget
+    // paid so far (for one copy).
     private static final class CaptureFrame {
         private final SpellWorld outerWorld;
         private final int outerEffectCredits;
+        private final int effectsFiredBefore;
         private final int startFocus;
         private final boolean startReversed;
+        private final int copies;
         private final PayloadAction action;
         private float budget = 0F;
 
-        private CaptureFrame(SpellWorld outerWorld, int outerEffectCredits, int startFocus,
-                             boolean startReversed, PayloadAction action) {
+        private CaptureFrame(SpellWorld outerWorld, int outerEffectCredits, int effectsFiredBefore,
+                             int startFocus, boolean startReversed, int copies, PayloadAction action) {
             this.outerWorld = outerWorld;
             this.outerEffectCredits = outerEffectCredits;
+            this.effectsFiredBefore = effectsFiredBefore;
             this.startFocus = startFocus;
             this.startReversed = startReversed;
+            this.copies = copies;
             this.action = action;
         }
     }
 
     private final Deque<CaptureFrame> captures = new ArrayDeque<>();
     private PayloadAction pendingCapture = null;
+    private int pendingCaptureCopies = 1;
 
     // Asks the engine to capture the next spell block as a payload once the current card ends.
     // Meant to be called from an effect's action, at most once per effect.
     public void capturePayload(PayloadAction action) {
+        capturePayload(1, action);
+    }
+
+    // Same, for an effect that casts the payload several times (one per projectile of a volley).
+    // The wand pays the block once per copy, card by card, and each copy carries the budget of one.
+    public void capturePayload(int copies, PayloadAction action) {
         Objects.requireNonNull(action);
+        if (copies < 1) {
+            throw new IllegalArgumentException("A payload needs at least one copy, got " + copies);
+        }
         if (pendingCapture != null) {
             throw new IllegalStateException("A payload capture is already pending for this card");
         }
         pendingCapture = action;
+        pendingCaptureCopies = copies;
+    }
+
+    // Copies of the block being read that the wand pays for: the product of the copies of every
+    // open capture (1 outside captures).
+    private int captureCopies() {
+        int copies = 1;
+        for (CaptureFrame frame : captures) {
+            copies *= frame.copies;
+        }
+        return copies;
     }
 
     boolean hasPendingCapture() {
         return pendingCapture != null;
     }
 
-    boolean isCapturing() {
+    // True while a payload is being captured: its block is only read and paid, its effects are not
+    // cast yet. Public so an effect can tell a capture from a real cast (Failure).
+    public boolean isCapturing() {
         return !captures.isEmpty();
     }
 
@@ -332,25 +453,29 @@ public class ExecutionContext {
         if (pendingCapture == null) {
             throw new IllegalStateException("No payload capture was requested");
         }
-        captures.push(new CaptureFrame(world, effectCredits, focus, reversed, pendingCapture));
+        captures.push(new CaptureFrame(world, effectCredits, effectsFired, focus, reversed,
+                pendingCaptureCopies, pendingCapture));
+        trace("  -> capturing the next spell block as a payload, from slot " + focus
+                + (pendingCaptureCopies > 1 ? ", paid for " + pendingCaptureCopies + " copies" : ""));
         pendingCapture = null;
+        pendingCaptureCopies = 1;
         world = new SilentSpellWorld(world);
         effectCredits = DEFAULT_EFFECT_CREDITS;
-        trace("  -> capturing the next spell block as a payload, from slot " + focus);
     }
 
     // Closes the innermost capture and runs its action in the world the effect was read in. The
-    // payload exists only if the block fired its effect (its credit was used); otherwise the wand
-    // ended first and the payload is empty.
+    // payload exists only if the block fired at least one effect; otherwise the wand ended first
+    // and the payload is empty. With multi-cast in the block, the wand may end after some of its
+    // effects: those were paid, so the payload keeps them.
     void closeCapture() {
         CaptureFrame frame = captures.pop();
-        boolean blockFired = effectCredits <= 0;
+        boolean blockFired = effectsFired > frame.effectsFiredBefore;
         world = frame.outerWorld;
         effectCredits = frame.outerEffectCredits;
 
         Optional<SpellPayload> payload = Optional.empty();
         if (blockFired) {
-            payload = Optional.of(new SpellPayload(slots, frame.startFocus, frame.startReversed, maxMana, frame.budget));
+            payload = Optional.of(new SpellPayload(slots, frame.startFocus, frame.startReversed, maxMana, frame.budget, wand));
             trace("  -> payload captured from slot " + frame.startFocus + ", budget " + Card.formatMana(frame.budget));
         } else {
             trace("  -> no spell block to capture: no payload");
@@ -362,6 +487,7 @@ public class ExecutionContext {
     private void dropCaptures() {
         captures.clear();
         pendingCapture = null;
+        pendingCaptureCopies = 1;
         world = baseWorld;
     }
 

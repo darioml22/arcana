@@ -1,7 +1,7 @@
 package com.arcana.mod;
 
 import com.arcana.mod.debug.ArcanaCommands;
-import com.arcana.mod.debug.SpellEngineGameTests;
+import com.arcana.mod.debug.ArcanaGameTests;
 import com.arcana.mod.item.WandItem;
 import com.arcana.mod.registry.ModBlocks;
 import com.arcana.mod.registry.ModBlockEntities;
@@ -9,6 +9,7 @@ import com.arcana.mod.registry.ModCards;
 import com.arcana.mod.registry.ModDataComponents;
 import com.arcana.mod.registry.ModEntities;
 import com.arcana.mod.wand.WandData;
+import com.arcana.mod.wand.WandMirrors;
 
 import org.slf4j.Logger;
 
@@ -23,6 +24,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -81,10 +83,11 @@ public class Arcanamod {
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModCards.CARDS.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
-        SpellEngineGameTests.TEST_FUNCTIONS.register(modEventBus);
-        modEventBus.addListener(SpellEngineGameTests::registerTests);
+        ArcanaGameTests.TEST_FUNCTIONS.register(modEventBus);
+        modEventBus.addListener(ArcanaGameTests::registerTests);
 
         NeoForge.EVENT_BUS.addListener(ArcanaCommands::register);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> WandMirrors.clear());
 
         modEventBus.addListener(this::addCreative);
     }
