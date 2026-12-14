@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import com.arcana.mod.Arcanamod;
 import com.arcana.mod.entity.Projectile;
+import com.arcana.mod.entity.Turret;
 
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -29,6 +30,20 @@ public final class ModEntities {
                             .sized(0.25F, 0.25F)
                             .clientTrackingRange(4)
                             .updateInterval(10)
+                            .noSave()
+            );
+
+    // Turret summoned by Summon, sized like a vex. noSave(), like the projectile: it lives a few
+    // seconds and its wand is only kept in memory.
+    public static final Supplier<EntityType<Turret>> TURRET =
+            ENTITY_TYPES.registerEntityType(
+                    "turret",
+                    Turret::new,
+                    MobCategory.MISC,
+                    builder -> builder
+                            .sized(0.4F, 0.8F)
+                            .clientTrackingRange(8)
+                            .fireImmune()
                             .noSave()
             );
 

@@ -1,5 +1,6 @@
 package com.arcana.mod;
 
+import com.arcana.mod.entity.TurretRenderer;
 import com.arcana.mod.registry.ModEntities;
 
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -21,5 +22,7 @@ public class ArcanamodClient {
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         // Spell projectiles render as their item (a fire charge for now)
         event.registerEntityRenderer(ModEntities.PROJECTILE.get(), ThrownItemRenderer::new);
+        // Turrets render as a pink vex
+        event.registerEntityRenderer(ModEntities.TURRET.get(), TurretRenderer::new);
     }
 }

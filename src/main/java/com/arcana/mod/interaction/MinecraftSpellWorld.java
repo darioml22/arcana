@@ -12,8 +12,12 @@ import com.arcana.mod.effectstats.PotionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
 import com.arcana.mod.effectstats.SpellPotion;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.engine.SpellPayload;
+import com.arcana.mod.engine.WandMirror;
 import com.arcana.mod.entity.Projectile;
+import com.arcana.mod.entity.Turret;
+import com.arcana.mod.wand.TurretWand;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -37,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
 
 // SpellWorld backed by a real level: the only place where spell effects call Minecraft's world API.
 // One instance is created for each cast, bound to its origin: the caster of a wand use
-// (fromCaster) or the point where a spell expired, for its payload (atExpiry).
+// (fromCaster), the point where a spell expired, for its payload (atExpiry), or a turret (fromTurret).
 public class MinecraftSpellWorld implements SpellWorld {
 
     //> ORIGIN
@@ -109,6 +113,15 @@ public class MinecraftSpellWorld implements SpellWorld {
                 (projectile, speed, inaccuracy) -> projectile.shoot(direction.x, direction.y, direction.z, speed, inaccuracy));
     }
 
+    // A turret's cast: every effect starts at the center of the turret and goes where it faces.
+    // Damage is attributed to the turret's owner. The turret is the caster and the anchor.
+    public static MinecraftSpellWorld fromTurret(Level level, Turret turret, @Nullable Entity owner) {
+        Vec3 center = turret.center();
+        Vec3 facing = turret.getLookAngle();
+        return new MinecraftSpellWorld(level, turret, owner, center, center, facing, null, turret, turret.position(),
+                (projectile, speed, inaccuracy) -> projectile.shoot(facing.x, facing.y, facing.z, speed, inaccuracy));
+    }
+
     // The given starting point moved the given range ahead, through any block in the way.
     private Vec3 ahead(Vec3 start, float range) {
         return start.add(facing.scale(range));
@@ -129,6 +142,22 @@ public class MinecraftSpellWorld implements SpellWorld {
         projectile.anchorTo(anchor, anchorPosition);
 
         level.addFreshEntity(projectile);
+    }
+
+    // The turret appears with its center at the launch point (moved ahead by range), facing the
+    // origin's direction, and locks the summoning wand for its lifetime.
+    @Override
+    public void summonTurret(SummonStats stats, SpellPayload payload, float mana) {
+        WandMirror summoner = payload.wand();
+        long now = level.getGameTime();
+        if (summoner.isLockedAt(now)) return;
+
+        long expiry = now + Turret.lifetimeTicks();
+        Turret turret = new Turret(level, TurretWand.of(payload, mana, now), summoner, owner, expiry);
+        turret.placeAt(ahead(launchPosition, stats.range()), facing);
+        if (level.addFreshEntity(turret)) {
+            summoner.lockUntil(expiry);
+        }
     }
 
     // Blocks are never destroyed (ExplosionInteraction.NONE), and fires are set if the explosion

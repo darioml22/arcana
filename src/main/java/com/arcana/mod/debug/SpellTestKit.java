@@ -70,11 +70,28 @@ final class SpellTestKit {
 
     // A real wand that always has the same mana, standing in for the live mirror. Being a record,
     // two with the same mana are equal, so expected payloads can be compared with the real ones.
+    // Its stats are WandStats.DEFAULT, and it is never locked: locking it does nothing, since the
+    // lock is checked by the real world, not by the engine.
     record FixedWandMirror(float mana) implements WandMirror {
         @Override
         public float manaAt(long gameTime) {
             return mana;
         }
+
+        @Override
+        public float manaRegenPerSecond() { return WandStats.DEFAULT.manaRegen(); }
+
+        @Override
+        public int castDelayTicks() { return WandStats.DEFAULT.castDelay(); }
+
+        @Override
+        public int rechargeTicks() { return WandStats.DEFAULT.rechargeTime(); }
+
+        @Override
+        public boolean isLockedAt(long gameTime) { return false; }
+
+        @Override
+        public void lockUntil(long gameTime) {}
     }
 
     // Mimics what WandItem persists between uses: focus, direction, mana and the recharge

@@ -8,6 +8,7 @@ import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.engine.SpellPayload;
 import com.arcana.mod.interaction.SpellWorld;
 
@@ -18,7 +19,8 @@ public final class RecordingSpellWorld implements SpellWorld {
 
     //> RECORDED EFFECTS
     // Every effect in the order it fired: a ProjectileLaunch for each launch, the ExplosionStats of
-    // each explosion, and a BlockPlacement or BlockBreak for each block effect.
+    // each explosion, a BlockPlacement or BlockBreak for each block effect and a TurretSummon for
+    // each turret.
 
     // A recorded launch: the projectile's kind, its stats and the payload it carries, if any.
     public record ProjectileLaunch(ProjectileKind kind, ProjectileStats stats, Optional<SpellPayload> payload) {}
@@ -28,6 +30,9 @@ public final class RecordingSpellWorld implements SpellWorld {
 
     // A recorded Break block, with its stats.
     public record BlockBreak(BlockStats stats) {}
+
+    // A recorded Summon: its stats, the payload the turret casts and the mana it starts with.
+    public record TurretSummon(SummonStats stats, SpellPayload payload, float mana) {}
 
     private final List<Record> effects = new ArrayList<>();
 
@@ -49,6 +54,11 @@ public final class RecordingSpellWorld implements SpellWorld {
     @Override
     public void breakBlock(BlockStats stats) {
         effects.add(new BlockBreak(stats));
+    }
+
+    @Override
+    public void summonTurret(SummonStats stats, SpellPayload payload, float mana) {
+        effects.add(new TurretSummon(stats, payload, mana));
     }
 
     public List<Record> effects() {

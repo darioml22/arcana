@@ -6,6 +6,7 @@ import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.engine.SpellPayload;
 
 // Everything a spell can do to the world or ask about it. Cards and the engine only reach the world
@@ -33,6 +34,12 @@ public interface SpellWorld {
     // Breaks the block at the origin, dropping its items, unless it is air, a liquid or unbreakable.
     // A payload of a spell that expired against a block, with no range, breaks that block.
     void breakBlock(BlockStats stats);
+
+    // Summons a turret at the origin, looking in the origin's direction, that casts the payload's
+    // block again and again with a copy of the summoning wand: the given mana and the wand's stats.
+    // The summoning wand (the payload's) is locked while the turret lives; if it is already locked,
+    // nothing is summoned.
+    void summonTurret(SummonStats stats, SpellPayload payload, float mana);
 
 
     //> QUERIES

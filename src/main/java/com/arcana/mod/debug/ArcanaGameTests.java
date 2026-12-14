@@ -21,7 +21,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 // Registers every game test of the mod, one per scenario, so a failing scenario does not stop the
 // others. The scenarios live in EngineGameTests, TriggerGameTests, MulticastGameTests,
-// AbsorbGameTests, ProjectileGameTests, TrajectoryGameTests, EffectGameTests and WorldGameTests.
+// AbsorbGameTests, ProjectileGameTests, TrajectoryGameTests, EffectGameTests, SummonGameTests and
+// WorldGameTests.
 // Run with ./gradlew runGameTestServer.
 public final class ArcanaGameTests {
 
@@ -123,6 +124,15 @@ public final class ArcanaGameTests {
         add("effect_place_and_break", EffectGameTests::placeAndBreak);
         add("effect_failure", EffectGameTests::failure);
         add("effect_failure_in_payload", EffectGameTests::failureInPayload);
+        add("summon_basic", SummonGameTests::basic);
+        add("summon_no_next_block", SummonGameTests::noNextBlock);
+        add("summon_block_not_paid", SummonGameTests::blockNotPaid);
+        add("summon_with_reach", SummonGameTests::withReach);
+        add("summon_in_payload", SummonGameTests::inPayload);
+        add("summon_turret_rhythm", SummonGameTests::turretRhythm);
+        add("summon_turret_stops_on_failure", SummonGameTests::turretStopsOnFailure);
+        add("summon_turret_summons", SummonGameTests::turretSummons);
+        add("summon_turret_locked", SummonGameTests::turretLocked);
 
         add("world_projectile_poisons", WorldGameTests::projectilePoisons);
         add("world_harmless_explosion_heals", WorldGameTests::harmlessExplosionHeals);
@@ -130,6 +140,11 @@ public final class ArcanaGameTests {
         add("world_place_through_wall", WorldGameTests::placeThroughWall);
         add("world_break_with_reach", WorldGameTests::breakWithReach);
         add("world_payload_breaks_hit_block", WorldGameTests::payloadBreaksHitBlock);
+        add("world_summon_places_turret", WorldGameTests::summonPlacesTurret);
+        add("world_turret_casts", WorldGameTests::turretCasts);
+        add("world_turret_untouchable", WorldGameTests::turretUntouchable);
+        add("world_turret_failure_unlocks", WorldGameTests::turretFailureUnlocks);
+        add("world_turret_expires", WorldGameTests::turretExpires);
     }
 
     private static void add(String name, Consumer<GameTestHelper> test) {

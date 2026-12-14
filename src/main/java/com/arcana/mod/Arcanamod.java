@@ -2,6 +2,7 @@ package com.arcana.mod;
 
 import com.arcana.mod.debug.ArcanaCommands;
 import com.arcana.mod.debug.ArcanaGameTests;
+import com.arcana.mod.entity.Turret;
 import com.arcana.mod.item.WandItem;
 import com.arcana.mod.registry.ModBlocks;
 import com.arcana.mod.registry.ModBlockEntities;
@@ -24,6 +25,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -83,6 +85,8 @@ public class Arcanamod {
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModCards.CARDS.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
+        modEventBus.addListener((EntityAttributeCreationEvent event) ->
+                event.put(ModEntities.TURRET.get(), Turret.createAttributes().build()));
         ArcanaGameTests.TEST_FUNCTIONS.register(modEventBus);
         modEventBus.addListener(ArcanaGameTests::registerTests);
 

@@ -10,6 +10,7 @@ import com.arcana.mod.engine.CastResult;
 import com.arcana.mod.engine.ExecutionContext;
 import com.arcana.mod.engine.SpellEngine;
 import com.arcana.mod.interaction.MinecraftSpellWorld;
+import com.arcana.mod.wand.LiveWandMirror;
 import com.arcana.mod.wand.SpellTrace;
 import com.arcana.mod.wand.WandCooldown;
 import com.arcana.mod.wand.WandData;
@@ -66,10 +67,16 @@ public class WandItem extends Item {
         long now = level.getGameTime();
         // Payloads captured in this cast follow the wand through its mirror, which needs an id
         UUID wandId = WandData.ensureId(stack);
+        LiveWandMirror mirror = WandMirrors.getOrCreate(wandId, state, stats);
+
+        // A turret summoned by this wand has it: the wand does nothing until the turret ends
+        if (mirror.isLockedAt(now)) {
+            serverPlayer.sendSystemMessage(lockedLine(mirror.lockedUntil() - now), true);
+            return InteractionResult.FAIL;
+        }
 
         ExecutionContext ctx = new ExecutionContext(
-                WandData.getLoadout(stack), MinecraftSpellWorld.fromCaster(level, player),
-                WandMirrors.getOrCreate(wandId, state, stats),
+                WandData.getLoadout(stack), MinecraftSpellWorld.fromCaster(level, player), mirror,
                 stats.maxMana(), state.manaAt(now, stats), state.focus(), state.reversed(), state.loopRechargeTicks());
 
         CastResult result = SpellEngine.cast(ctx);
@@ -92,6 +99,12 @@ public class WandItem extends Item {
         SpellTrace.sendIfTracing(serverPlayer, "Cast: " + result, ctx.getTrace());
 
         return InteractionResult.SUCCESS;
+    }
+
+    // Action bar line shown when the wand is locked by a turret, with the seconds left (rounded up).
+    private static Component lockedLine(long ticksLeft) {
+        long seconds = (ticksLeft + SharedConstants.TICKS_PER_SECOND - 1) / SharedConstants.TICKS_PER_SECOND;
+        return Component.literal("Wand controlled by a turret (" + seconds + "s)").withStyle(ChatFormatting.GRAY);
     }
 
     // Action bar line shown after each use: what happened and the mana left.

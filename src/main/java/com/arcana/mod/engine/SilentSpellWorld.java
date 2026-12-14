@@ -7,6 +7,7 @@ import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.interaction.SpellWorld;
 
 // World used while a payload is being captured during a cast. The block is only read there to
@@ -38,6 +39,9 @@ final class SilentSpellWorld implements SpellWorld {
 
     @Override
     public void breakBlock(BlockStats stats) {}
+
+    @Override
+    public void summonTurret(SummonStats stats, SpellPayload payload, float mana) {}
 
 
     //> QUERIES

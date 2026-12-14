@@ -4,8 +4,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import com.arcana.mod.card.SpellModifier;
+import com.arcana.mod.debug.SpellTestKit.FixedWandMirror;
 import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.HomingTarget;
@@ -13,11 +15,20 @@ import com.arcana.mod.effectstats.PotionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
 import com.arcana.mod.effectstats.SpellPotion;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.effectstats.TrajectoryStats;
 import com.arcana.mod.engine.SpellPayload;
+import com.arcana.mod.engine.WandMirror;
 import com.arcana.mod.entity.Projectile;
+import com.arcana.mod.entity.Turret;
 import com.arcana.mod.interaction.MinecraftSpellWorld;
 import com.arcana.mod.registry.ModCards;
+import com.arcana.mod.registry.ModEntities;
+import com.arcana.mod.wand.LiveWandMirror;
+import com.arcana.mod.wand.TurretWand;
+import com.arcana.mod.wand.WandMirrors;
+import com.arcana.mod.wand.WandState;
+import com.arcana.mod.wand.WandStats;
 
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -302,12 +313,101 @@ final class WorldGameTests {
         helper.setBlock(3, 0, 6, Blocks.STONE);
         Pig shooter = helper.spawnWithNoFreeWill(EntityTypes.PIG, 0, 0, 0);
         SpellPayload payload = new SpellPayload(List.of(ModCards.BREAK_BLOCK.get()), 0, false, 100F, 15F,
-                gameTime -> 100F);
+                new FixedWandMirror(100F));
 
         Vec3 from = helper.absoluteVec(new Vec3(3.5, 0.5, 2.5));
         MinecraftSpellWorld.atExpiry(helper.getLevel(), shooter, null, from, new Vec3(0, 0, 1), null)
                 .launchProjectile(ProjectileKind.SPELL, flying(1F, TrajectoryStats.NONE), Optional.of(payload));
         helper.succeedWhen(() -> helper.assertBlockPresent(Blocks.AIR, 3, 0, 6));
+    }
+
+
+    //> TURRETS
+    // Where a turret appears, what it casts, what cannot touch it and how it frees its wand. The
+    // summoning wand is a live mirror with a random id, so tests running together never share it.
+
+    // A turret summoned with range 2 appears with its center 2 blocks ahead of the caster's launch
+    // point, facing where the caster looks, and locks the summoning wand. While it lives, the
+    // same wand summons no other turret.
+    static void summonPlacesTurret(GameTestHelper helper) {
+        Pig caster = facingSouth(helper.spawnWithNoFreeWill(EntityTypes.PIG, 3, 0, 1));
+        LiveWandMirror mirror = newMirror();
+        SpellPayload payload = new SpellPayload(List.of(ModCards.PROJECTILE.get()), 0, false, 100F, 0F, mirror);
+        MinecraftSpellWorld world = MinecraftSpellWorld.fromCaster(helper.getLevel(), caster);
+
+        world.summonTurret(new SummonStats(2F), payload, 100F);
+        Turret turret = helper.findOneEntity(ModEntities.TURRET.get());
+        Vec3 expected = new Vec3(caster.getX(), caster.getEyeY() - 0.1, caster.getZ() + 2);
+        helper.assertTrue(turret.center().distanceTo(expected) < 0.01,
+                "expected the turret at " + expected + " but it is at " + turret.center());
+        helper.assertTrue(turret.getLookAngle().distanceTo(new Vec3(0, 0, 1)) < 0.01,
+                "expected the turret to face south but it faces " + turret.getLookAngle());
+        helper.assertTrue(mirror.isLockedAt(helper.getLevel().getGameTime()), "the summoning wand is not locked");
+
+        world.summonTurret(new SummonStats(0F), payload, 100F);
+        helper.assertTrue(helper.getEntities(ModEntities.TURRET.get()).size() == 1,
+                "a locked wand summoned a second turret");
+        helper.succeed();
+    }
+
+    // A turret casts its block as soon as it appears: a projectile of the caster's, flying south.
+    static void turretCasts(GameTestHelper helper) {
+        Pig caster = facingSouth(helper.spawnWithNoFreeWill(EntityTypes.PIG, 3, 0, 1));
+        SpellPayload payload = new SpellPayload(List.of(ModCards.PROJECTILE.get()), 0, false, 100F, 0F, newMirror());
+        MinecraftSpellWorld.fromCaster(helper.getLevel(), caster).summonTurret(new SummonStats(0F), payload, 100F);
+
+        helper.succeedWhen(() -> {
+            List<Projectile> projectiles = helper.getEntities(ModEntities.PROJECTILE.get());
+            helper.assertTrue(projectiles.size() == 1, "expected one projectile but there are " + projectiles.size());
+            Projectile projectile = projectiles.getFirst();
+            helper.assertTrue(projectile.getOwner() == caster, "the projectile is not the caster's");
+            helper.assertTrue(projectile.getDeltaMovement().z > 0, "the projectile does not fly south");
+        });
+    }
+
+    // Nothing hurts a turret, and projectiles fly through it: one launched at a pig behind a
+    // turret hits the pig (10 - 4). The turret's wand is locked so it does not cast.
+    static void turretUntouchable(GameTestHelper helper) {
+        Pig target = helper.spawnWithNoFreeWill(EntityTypes.PIG, 3, 0, 6);
+        Pig shooter = helper.spawnWithNoFreeWill(EntityTypes.PIG, 0, 0, 8); // only the caster for queries, out of the way
+        Turret turret = idleTurret(helper, newMirror(), target.position().add(0, 0.5, -3), helper.getLevel().getGameTime() + 100);
+
+        helper.assertFalse(turret.hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 10F),
+                "the turret was hurt");
+        Vec3 from = target.position().add(0, 0.5, -5);
+        MinecraftSpellWorld.atExpiry(helper.getLevel(), shooter, null, from, new Vec3(0, 0, 1), null)
+                .launchProjectile(ProjectileKind.SPELL, flying(1F, TrajectoryStats.NONE), Optional.empty());
+        helper.succeedWhen(() -> helper.assertTrue(target.getHealth() == 6F,
+                "expected the pig behind the turret at 6 health, but it has " + target.getHealth()));
+    }
+
+    // A turret whose block fails disappears at its first cast and unlocks the summoning wand.
+    static void turretFailureUnlocks(GameTestHelper helper) {
+        Pig caster = facingSouth(helper.spawnWithNoFreeWill(EntityTypes.PIG, 3, 0, 1));
+        LiveWandMirror mirror = newMirror();
+        SpellPayload payload = new SpellPayload(List.of(ModCards.FAILURE.get()), 0, false, 100F, 0F, mirror);
+        MinecraftSpellWorld.fromCaster(helper.getLevel(), caster).summonTurret(new SummonStats(0F), payload, 100F);
+        helper.assertTrue(mirror.isLockedAt(helper.getLevel().getGameTime()), "the summoning wand is not locked");
+
+        helper.succeedWhen(() -> {
+            helper.assertEntityNotPresent(ModEntities.TURRET.get());
+            helper.assertFalse(mirror.isLockedAt(helper.getLevel().getGameTime()), "the summoning wand is still locked");
+        });
+    }
+
+    // A turret disappears when its time is over, and the summoning wand is free again. Its lifetime
+    // is shortened to 5 ticks here, since the real one is longer than a test.
+    static void turretExpires(GameTestHelper helper) {
+        LiveWandMirror mirror = newMirror();
+        long expiry = helper.getLevel().getGameTime() + 5;
+        idleTurret(helper, mirror, helper.absoluteVec(new Vec3(3.5, 1, 4.5)), expiry);
+        mirror.lockUntil(expiry); // as summonTurret does
+
+        helper.runAfterDelay(3, () -> helper.assertEntityPresent(ModEntities.TURRET.get()));
+        helper.succeedWhen(() -> {
+            helper.assertEntityNotPresent(ModEntities.TURRET.get());
+            helper.assertFalse(mirror.isLockedAt(helper.getLevel().getGameTime()), "the summoning wand is still locked");
+        });
     }
 
 
@@ -320,6 +420,23 @@ final class WorldGameTests {
         return new ProjectileStats(base.damage(), speed, base.fireSeconds(), 0F, base.lifetimeSeconds(),
                 base.acceleration(), base.launchSpeedRatio(), base.spreadDegrees(), trajectory, base.range(),
                 base.potions());
+    }
+
+    // A live mirror of a new wand with default stats, full of mana.
+    private static LiveWandMirror newMirror() {
+        return WandMirrors.getOrCreate(UUID.randomUUID(), WandState.DEFAULT, WandStats.DEFAULT);
+    }
+
+    // A turret of the given wand facing south with its center at the given point, living until the
+    // given game time, whose own wand is locked so that it never casts.
+    private static Turret idleTurret(GameTestHelper helper, WandMirror summoner, Vec3 center, long expiry) {
+        SpellPayload payload = new SpellPayload(List.of(ModCards.PROJECTILE.get()), 0, false, 100F, 0F, summoner);
+        TurretWand wand = TurretWand.of(payload, 100F, 0L);
+        wand.lockUntil(Long.MAX_VALUE);
+        Turret turret = new Turret(helper.getLevel(), wand, summoner, null, expiry);
+        turret.placeAt(center, new Vec3(0, 0, 1));
+        helper.getLevel().addFreshEntity(turret);
+        return turret;
     }
 
     // The given pig, turned to look south (+z), level.

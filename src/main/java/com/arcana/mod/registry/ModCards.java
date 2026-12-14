@@ -22,6 +22,7 @@ import com.arcana.mod.effectstats.BlockStats;
 import com.arcana.mod.effectstats.ExplosionStats;
 import com.arcana.mod.effectstats.ProjectileKind;
 import com.arcana.mod.effectstats.ProjectileStats;
+import com.arcana.mod.effectstats.SummonStats;
 import com.arcana.mod.interaction.SpellWorld;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -148,6 +149,24 @@ public final class ModCards {
                 Set.of(),
                 Set.of(),
                 (ctx, mods) -> ctx.isCapturing()),
+        p -> p.stacksTo(CARD_STACK_SIZE));
+
+    // Captures the next block like Trigger, but the wand does not pay for it: the turret pays it from
+    // its own mana on every cast. That mana starts as what the wand has left when Summon is read.
+    public static final DeferredItem<EffectCard> SUMMON = CARDS.registerItem(
+        "summon_card",
+        props -> new EffectCard(props, "Summon", "Summons a turret that casts the next spell block", 35, 30F, CardDelays.NONE,
+                "Lives " + Math.round(SummonStats.LIFETIME_SECONDS) + " s or until its wand fails, with a copy of the wand"
+                        + " and its mana. The wand pays only Summon and is locked while the turret lives",
+                Set.of(SpellStat.RANGE),
+                Set.of(),
+                (ctx, mods) -> {
+                    SummonStats stats = SummonStats.from(mods);
+                    float mana = ctx.getWandManaLeft();
+                    ctx.capturePayloadUnpaid((world, payload) ->
+                            payload.ifPresent(p -> world.summonTurret(stats, p, mana)));
+                    return true;
+                }),
         p -> p.stacksTo(CARD_STACK_SIZE));
 
     // Shared behaviour of the projectile effects: launches the given number of projectiles of one

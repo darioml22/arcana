@@ -37,5 +37,7 @@
   "item.arcanamod.place_cobblestone_card": "Place Cobblestone Card",
   "item.arcanamod.break_block_card": "Break Block Card",
   "item.arcanamod.failure_card": "Failure Card",
-  "entity.arcanamod.projectile": "Spell Projectile"
+  "item.arcanamod.summon_card": "Summon Card",
+  "entity.arcanamod.projectile": "Spell Projectile",
+  "entity.arcanamod.turret": "Turret"
 }

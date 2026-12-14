@@ -262,13 +262,16 @@ public class ExecutionContext {
     // Pays the pending cost and returns the amount the wand paid. While payloads are being
     // captured, it also goes to the budget of every open capture: each capture gets the cards' cost
     // times the copies of the captures nested in it, which is what one of its copies pays for the
-    // block when cast. So a payload's budget includes the payloads nested in it.
+    // block when cast. So a payload's budget includes the payloads nested in it. An unpaid capture
+    // gets nothing.
     public float payPendingManaCost() {
         float paid = getPendingManaCost();
         mana = Math.max(0F, mana - paid);
         float perCopy = pendingBaseCost;
         for (CaptureFrame frame : captures) {
-            frame.budget += perCopy;
+            if (frame.copies > 0) {
+                frame.budget += perCopy;
+            }
             perCopy *= frame.copies;
         }
         pendingBaseCost = 0F;
@@ -416,10 +419,21 @@ public class ExecutionContext {
     // Same, for an effect that casts the payload several times (one per projectile of a volley).
     // The wand pays the block once per copy, card by card, and each copy carries the budget of one.
     public void capturePayload(int copies, PayloadAction action) {
-        Objects.requireNonNull(action);
         if (copies < 1) {
             throw new IllegalArgumentException("A payload needs at least one copy, got " + copies);
         }
+        requestCapture(copies, action);
+    }
+
+    // Same, for an effect whose payload is paid later by someone else (Summon: the turret pays each
+    // cast from its own mana). The block is read as usual, but costs the wand nothing, nor do the
+    // blocks nested in it, and its budget stays 0.
+    public void capturePayloadUnpaid(PayloadAction action) {
+        requestCapture(0, action);
+    }
+
+    private void requestCapture(int copies, PayloadAction action) {
+        Objects.requireNonNull(action);
         if (pendingCapture != null) {
             throw new IllegalStateException("A payload capture is already pending for this card");
         }
@@ -428,7 +442,7 @@ public class ExecutionContext {
     }
 
     // Copies of the block being read that the wand pays for: the product of the copies of every
-    // open capture (1 outside captures).
+    // open capture (1 outside captures, 0 inside an unpaid one).
     private int captureCopies() {
         int copies = 1;
         for (CaptureFrame frame : captures) {
@@ -456,7 +470,8 @@ public class ExecutionContext {
         captures.push(new CaptureFrame(world, effectCredits, effectsFired, focus, reversed,
                 pendingCaptureCopies, pendingCapture));
         trace("  -> capturing the next spell block as a payload, from slot " + focus
-                + (pendingCaptureCopies > 1 ? ", paid for " + pendingCaptureCopies + " copies" : ""));
+                + (pendingCaptureCopies > 1 ? ", paid for " + pendingCaptureCopies + " copies" : "")
+                + (pendingCaptureCopies == 0 ? ", not paid by the wand" : ""));
         pendingCapture = null;
         pendingCaptureCopies = 1;
         world = new SilentSpellWorld(world);
